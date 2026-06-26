@@ -37,6 +37,9 @@ class SettingsBase(BaseModel):
     platform_name: str
     copyright: str
     bg_image: str
+    company_intro: str    # 新增
+    enterprise_desc: str  # 新增
+    contact_info: str     # 新增
 
 class ServerBase(BaseModel):
     name: str
@@ -118,12 +121,13 @@ def get_settings():
 def update_settings(req: SettingsBase):
     conn = pymysql.connect(**DB_CONFIG)
     with conn.cursor() as cursor:
-        sql = "UPDATE settings SET platform_name=%s, copyright=%s, bg_image=%s WHERE id=1"
-        cursor.execute(sql, (req.platform_name, req.copyright, req.bg_image))
+        sql = """UPDATE settings SET platform_name=%s, copyright=%s, bg_image=%s, 
+                 company_intro=%s, enterprise_desc=%s, contact_info=%s WHERE id=1"""
+        cursor.execute(sql, (req.platform_name, req.copyright, req.bg_image, 
+                             req.company_intro, req.enterprise_desc, req.contact_info))
         conn.commit()
     conn.close()
     return {"message": "平台设置已更新"}
-
 # ==================== 业务接口 ====================
 
 @app.get("/api/servers")
