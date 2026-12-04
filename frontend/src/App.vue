@@ -19,11 +19,12 @@
         <button class="logout-btn-top" @click="logout">退出登录</button>
       </div>
     </nav>
+    <div v-if="(error || notice) && !showModal && !showServerAdminModal" :class="['message', { 'message-error': error }]" :role="error ? 'alert' : 'status'">{{ error || notice }}</div>
 
     <div v-if="!currentUser" class="auth-wrapper content-layer">
       <div class="auth-box glass-card blur-heavy">
         <div class="auth-header">
-          <h2>欢迎回来</h2>
+          <h2>{{ isLoginMode ? "欢迎回来" : "创建账号" }}</h2>
           <p class="auth-subtitle">{{ isLoginMode ? `请登录${globalSettings.platform_name}` : '注册即可申请高性能计算节点' }}</p>
         </div>
         
@@ -35,7 +36,7 @@
         </div>
         
         <button class="submit-btn full-width" @click="handleAuth">{{ isLoginMode ? '登 录' : '立 即 注 册' }}</button>
-        <p class="toggle-text" @click="isLoginMode = !isLoginMode">{{ isLoginMode ? '没有账号？点击注册 ➔' : '已有账号？返回登录 ➔' }}</p>
+        <button type="button" class="toggle-text" @click="isLoginMode = !isLoginMode; error = ''">{{ isLoginMode ? '没有账号？点击注册 ➔' : '已有账号？返回登录 ➔' }}</button>
       </div>
     </div>
 
@@ -56,53 +57,125 @@
         <div class="portal-sections-grid">
           <div class="portal-info-card glass-card">
             <h3 class="card-inner-title"><span class="emoji-icon">🏢</span> 公司介绍</h3>
-            <p class="multiline-text">{{ globalSettings.company_intro || '智能分布式算力集群服务商，依托自主研发的轻量化池化调度架构，致力于为高校实验室、科研机构及企业团队提供弹性裸金属资源和即开即用的高算力底座。' }}</p>
+            <p class="multiline-text">{{ globalSettings.company_intro || '在租赁大厅查看各机型规格、库存与月付参考价。' }}</p>
           </div>
           <div class="portal-info-card glass-card">
             <h3 class="card-inner-title"><span class="emoji-icon">⚡</span> 企业与技术优势</h3>
-            <p class="multiline-text">{{ globalSettings.enterprise_desc || '平台全面部署了顶配、前沿的硬件架构与存储系统。全系节点配置超高带宽互联网络。支持在租资源独占隔离，提供全天候工单响应与实时硬件监测，全方位保障算力稳定性。' }}</p>
+            <p class="multiline-text">{{ globalSettings.enterprise_desc || '提交申请后可在「我的节点记录」跟进审批和交付。' }}</p>
           </div>
         </div>
 
         <div class="portal-contact-banner glass-card">
           <h3 class="card-inner-title" style="margin-bottom: 12px;"><span class="emoji-icon">📞</span> 联系我们 / 服务通道</h3>
-          <p class="multiline-text contact-text">{{ globalSettings.contact_info || '服务专线：025-88888888\n技术支持邮箱：support@compute-matrix.edu\n算力枢纽地址：高新校区科技创新园5号楼中心计算机房' }}</p>
+          <p class="multiline-text contact-text">{{ globalSettings.contact_info || '请联系部署本平台的管理员。' }}</p>
         </div>
       </div>
 
-      <div v-if="clientTab === 'market'" class="fade-in">
-        <div class="card-container">
-          <div class="server-card glass-card" v-for="server in servers" :key="server.id">
-            <div class="card-header">{{ server.name }}</div>
-            <div class="card-body">
-              <div class="info-row"><span class="label">CPU</span><span class="value">{{ server.cpu }}</span></div>
-              <div class="info-row" v-if="server.gpu"><span class="label">GPU</span><span class="value highlight">{{ server.gpu }}</span></div>
-              <div class="info-row"><span class="label">内存</span><span class="value">{{ server.memory }}</span></div>
+      <section v-if="clientTab === 'market'" class="market-shell fade-in">
+        <header class="market-hero">
+          <div><div class="market-eyebrow">RESOURCE CATALOG / 01</div><h1>算力租赁市场</h1><p>按任务挑选 GPU 或 CPU 节点，先比较配置与报价，再提交租赁申请。</p></div>
+          <div class="market-kpis"><div><strong>{{ servers.length }}</strong><span>上架机型</span></div><div><strong>{{ availableModels }}</strong><span>当前可交付</span></div></div>
+        </header>
+        <div class="market-layout">
+          <aside class="market-filter" aria-label="筛选节点">
+            <div class="market-heading"><h2>筛选节点</h2><button type="button" @click="resetCatalog">重置</button></div>
+            <label>搜索规格<input v-model="catalog.query" placeholder="如 A100、南京、EPYC"></label>
+            <label>节点类型<select aria-label="节点类型" v-model="catalog.kind"><option value="">全部类型</option><option value="gpu">GPU 节点</option><option value="cpu">CPU 节点</option></select></label>
+            <label>机房地区<select aria-label="机房地区" v-model="catalog.region"><option value="">全部地区</option><option v-for="region in regions" :key="region" :value="region">{{ region }}</option></select></label>
+            <label>单卡显存 ≥ GB<input v-model.number="catalog.minVram" type="number" min="0" inputmode="numeric" placeholder="不限" aria-label="最低单卡显存"></label>
+            <label>月预算 ≤ ¥<input v-model.number="catalog.maxPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="不限" aria-label="最高月预算"></label>
+            <label class="market-checkbox"><input v-model="catalog.available" type="checkbox"> 仅看可交付</label>
+          </aside>
+          <div class="market-results">
+            <div class="market-result-head"><h2>可租机型 <span aria-live="polite">{{ filteredServers.length }} 项结果</span></h2>
+              <label>排序 <select aria-label="排序" v-model="catalog.sort"><option value="recommended">可交付优先</option><option value="price_asc">月价从低到高</option><option value="price_desc">月价从高到低</option><option value="vram">单卡显存从高到低</option></select></label>
             </div>
-            <div class="card-price">
-              <span class="currency">¥</span><span class="price">{{ server.price_monthly }}</span><span class="unit">/ 月</span>
-            </div>
-            <button class="buy-btn" @click="openApplyModal(server)">立即申请资源</button>
+            <article v-for="server in filteredServers" :key="server.id" class="market-card">
+              <div class="market-card-heading">
+                <div><div class="machine-tags"><span>{{ server.gpu?.trim() ? 'GPU 节点' : 'CPU 节点' }}</span><span>{{ server.region || '机房未标注' }}</span></div><h3>{{ server.name }}</h3><p>{{ gpuLabel(server) }}</p></div>
+                <span :class="['stock-pill', { 'stock-wait': !server.available }]">{{ server.available ? '可交付 ' + server.available + ' 台' : '候补' }}</span>
+              </div>
+              <dl class="machine-specs"><div><dt>单卡显存</dt><dd>{{ vramLabel(server) }}</dd></div><div><dt>CPU</dt><dd>{{ server.cpu }}</dd></div><div><dt>内存</dt><dd>{{ server.memory }}</dd></div><div><dt>存储</dt><dd>{{ server.storage || '待确认' }}</dd></div><div><dt>带宽</dt><dd>{{ server.bandwidth }}</dd></div></dl>
+              <div class="market-card-footer"><div class="market-price"><strong>¥{{ server.price_monthly }}</strong><span> / 台 / 月</span></div><div class="market-actions">
+                <button type="button" :aria-pressed="chosen.includes(server.id)" @click="toggleCompare(server.id)" :disabled="!chosen.includes(server.id) && chosen.length >= 3">{{ chosen.includes(server.id) ? '已加入对比' : '加入对比' }}</button>
+                <button type="button" @click="detail = server">查看配置</button>
+                <button type="button" class="market-primary" @click="openApplyModal(server)">{{ server.available > 0 ? '立即申请资源' : '提交候补申请' }}</button>
+              </div></div>
+            </article>
+            <div v-if="!filteredServers.length" class="market-empty"><strong>没有匹配机型</strong><p>可以调整显存、预算或地区，也可以清空全部条件。</p><button type="button" @click="resetCatalog">清空筛选</button></div>
           </div>
-          <div v-if="servers.length === 0" class="empty-state" style="width:100%">暂无可用算力节点</div>
         </div>
-      </div>
+
+        <div v-if="chosenServers.length" class="compare-tray" aria-label="已选机型">
+          <div><strong>已选 {{ chosenServers.length }} / 3</strong><span v-for="item in chosenServers" :key="item.id" class="compare-chip">{{ item.name }} <button :aria-label="'移除 ' + item.name" @click="toggleCompare(item.id)">×</button></span></div>
+          <button type="button" @click="chosen = []; showComparison = false">清空</button><button type="button" class="market-primary" :disabled="chosenServers.length < 2" @click="showComparison = true">对比规格</button>
+        </div>
+
+        <Teleport to="body">
+          <div v-if="detail" class="modal-overlay" @click.self="detail = null"><section class="modal-content glass-card market-dialog" role="dialog" aria-modal="true" aria-label="机型详情" @keydown.esc="detail = null">
+            <header class="market-heading"><h2>{{ detail.name }}</h2><button autofocus type="button" @click="detail = null">关闭</button></header>
+            <p>{{ detail.description || '暂无额外说明。提交申请前可向管理员确认机房和系统环境。' }}</p>
+            <dl class="market-detail-grid"><div v-for="[label, format] in compareRows" :key="label"><dt>{{ label }}</dt><dd>{{ format(detail) }}</dd></div></dl>
+            <p>此处为月租参考价，提交时计算租期总价，审批后才占用库存。</p>
+            <button class="market-primary" type="button" @click="openApplyModal(detail); detail = null">申请此机型</button>
+          </section></div>
+          <div v-if="showComparison" class="modal-overlay" @click.self="showComparison = false"><section class="modal-content glass-card market-dialog compare-dialog" role="dialog" aria-modal="true" aria-label="机型对比" @keydown.esc="showComparison = false">
+            <header class="market-heading"><h2>机型对比</h2><button autofocus type="button" @click="showComparison = false">关闭</button></header>
+            <div class="compare-table"><table><thead><tr><th scope="col">规格</th><th v-for="item in chosenServers" :key="item.id" scope="col">{{ item.name }}</th></tr></thead>
+              <tbody><tr v-for="[label, format] in compareRows" :key="label"><th scope="row">{{ label }}</th><td v-for="item in chosenServers" :key="item.id">{{ format(item) }}</td></tr></tbody>
+            </table></div>
+          </section></div>
+        </Teleport>
+      </section>
 
       <div v-if="clientTab === 'my_apps'" class="my-apps-container fade-in">
+        <div class="tools-row"><label>租期 <select aria-label="租期" v-model="myRentFilter" class="flat-input glass-input" @change="loadMyApps()"><option value="">全部租期</option><option value="due_soon">30 天内到期</option><option value="expired">已到期未结单</option></select></label></div>
         <div class="app-list">
           <div v-for="app in myApplications" :key="app.id" class="my-app-card glass-card">
             <div class="app-head">
               <h3 class="app-title">📦 {{ app.server_name || '已下架的节点' }}</h3>
-              <span :class="['status-badge', app.status.toLowerCase()]">{{ app.status }}</span>
+              <span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span>
             </div>
             <div class="app-details">
               <span><strong>申请人:</strong> {{ app.customer_name }}</span>
-              <span><strong>时长:</strong> {{ app.duration_months }} 个月</span>
+              <span><strong>时长：</strong>{{ app.duration_months }} 个月</span>
+              <span><strong>申请报价：</strong>¥{{ app.quoted_total }}</span>
+              <span><strong>工单：</strong>#{{ app.id }}</span>
             </div>
+            <p v-if="app.expires_at" class="lease-line">到期：{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></p>
+            <div class="renew-actions" v-if="app.status === 'Approved' || app.renewal_count">
+              <button v-if="app.expires_at && app.renewal_price_cents && !app.pending_renewal_id" class="cancel-btn" @click="openRenewal(app)" :disabled="busy">申请续租</button>
+              <button v-if="app.renewal_count" class="cancel-btn" @click="toggleRenewalHistory(app.id)" :disabled="busy">续租记录</button>
+              <span v-if="app.pending_renewal_id" class="lease-tag due_soon">续租待审批</span>
+              <button v-if="app.pending_renewal_id" class="cancel-btn" @click="withdrawRenewal(app.id, app.pending_renewal_id)" :disabled="busy">撤回续租</button>
+            </div>
+            <div v-if="renewalFor?.id === app.id" class="renew-panel">
+              <h4>申请续租</h4>
+              <label>续租月数 <input aria-label="续租月数" type="number" min="1" max="12" step="1" v-model.number="renewalDraft.months"></label>
+              <label>续租备注 <textarea aria-label="续租备注" v-model.trim="renewalDraft.note" maxlength="500" placeholder="选填"></textarea></label>
+              <p>当前到期：{{ formatExpiry(renewalFor.expires_at) }}</p>
+              <p>续租月价 ¥{{ money(renewalFor.renewal_price_cents) }}<span v-if="renewMonthsValid">，预计合计 ¥{{ money(renewalFor.renewal_price_cents * renewalDraft.months) }}</span></p>
+              <p>未到期从原到期日顺延；已到期从批准日重新起算。不在线扣款。</p>
+              <div class="renew-actions"><button class="submit-btn" @click="submitRenewal" :disabled="!renewMonthsValid || busy">提交续租</button><button class="cancel-btn" @click="renewalFor = null">取消</button></div>
+            </div>
+            <div v-if="ownRenewals[app.id]" class="renew-panel">
+              <h4>续租记录</h4>
+              <ul class="renew-history">
+                <li v-for="entry in ownRenewals[app.id]" :key="entry.id">
+                  <strong>#{{ entry.id }} · {{ labels[entry.status] }}</strong> · {{ entry.months }} 个月 · ¥{{ entry.quoted_total }}
+                  <span v-if="entry.new_expires_at"> · 新到期 {{ formatExpiry(entry.new_expires_at) }}</span>
+                  <span v-if="entry.reason"> · {{ entry.reason }}</span>
+                </li>
+              </ul>
+              <div class="renew-actions"><button class="cancel-btn" @click="loadRenewalHistory(app.id, -1)" :disabled="!(ownRenewalPages[app.id] > 0) || busy">上页</button><button class="cancel-btn" @click="loadRenewalHistory(app.id, 1)" :disabled="ownRenewals[app.id].length < pageSize || busy">下页</button></div>
+            </div>
+            <p v-if="app.reason">拒绝原因：{{ app.reason }}</p>
+            <button v-if="app.status === 'Pending'" class="cancel-btn" @click="cancelApp(app.id)" :disabled="busy">撤回申请</button>
             <div v-if="app.status === 'Approved' && app.assigned_info" class="success-info glass-input">
               <div class="success-title">🎉 节点分配信息 (请妥善保管)</div><pre>{{ app.assigned_info }}</pre>
             </div>
           </div>
+          <div class="tools-row" v-if="myPage || myApplications.length === pageSize"><button class="cancel-btn" @click="loadMyApps(myPage - 1)" :disabled="!myPage || busy">上一页</button><span>第 {{ myPage + 1 }} 页</span><button class="cancel-btn" @click="loadMyApps(myPage + 1)" :disabled="myApplications.length < pageSize || busy">下一页</button></div>
           <div v-if="myApplications.length === 0" class="empty-state"><span class="empty-icon">📭</span><p>暂无申请记录</p></div>
         </div>
       </div>
@@ -110,14 +183,14 @@
 
     <Teleport to="body">
       <div v-if="showModal" class="modal-overlay">
-        <div class="modal-content glass-card blur-heavy">
-          <h3 class="modal-title">节点资源申请</h3>
+        <div class="modal-content glass-card blur-heavy" role="dialog" aria-modal="true">
+          <h3 class="modal-title">节点资源申请</h3><p v-if="error" class="message-error" role="alert">{{ error }}</p>
           <div class="selected-info"><span class="info-icon">💡</span> 您正在申请：<strong>{{ selectedServer?.name }}</strong></div>
           <div class="form-group"><label>真实姓名/团队</label><input v-model="form.customer_name" class="flat-input glass-input" /></div>
           <div class="form-group"><label>联系方式</label><input v-model="form.contact" class="flat-input glass-input" /></div>
-          <div class="form-group"><label>申请时长 (月)</label><input type="number" v-model="form.duration_months" min="1" class="flat-input glass-input" /></div>
+          <div class="form-group"><label>申请时长 (月)</label><input type="number" v-model.number="form.duration_months" min="1" max="36" class="flat-input glass-input" /></div>
           <div class="form-group"><label>用途说明 (研究方向/环境需求)</label><textarea v-model="form.usage_desc" class="flat-input glass-input"></textarea></div>
-          <div class="modal-actions"><button class="cancel-btn" @click="showModal = false">取消</button><button class="submit-btn" @click="submitApply">提交申请单</button></div>
+          <p v-if="estimate">预计合计：¥{{ estimate }}，不在线扣款。</p><div class="modal-actions"><button class="cancel-btn" @click="showModal = false; error = ''">取消</button><button class="submit-btn" @click="submitApply" :disabled="busy">提交申请单</button></div>
         </div>
       </div>
     </Teleport>
@@ -127,6 +200,7 @@
         <ul class="admin-menu">
           <li :class="{ active: adminTab === 'dashboard' }" @click="switchAdminTab('dashboard')"><span class="menu-icon">📊</span> 数据看板</li>
           <li :class="{ active: adminTab === 'applications' }" @click="switchAdminTab('applications')"><span class="menu-icon">📋</span> 工单审批</li>
+          <li :class="{ active: adminTab === 'renewals' }" @click="switchAdminTab('renewals')"><span class="menu-icon">🗓</span> 续租审批</li>
           <li :class="{ active: adminTab === 'products' }" @click="switchAdminTab('products')"><span class="menu-icon">📦</span> 节点商品管理</li>
           <li :class="{ active: adminTab === 'settings' }" @click="switchAdminTab('settings')"><span class="menu-icon">⚙️</span> 平台客制化</li>
         </ul>
@@ -146,10 +220,18 @@
               <div class="stat-title">已交付节点</div><div class="stat-value">{{ stats.approved }}</div>
             </div>
           </div>
+          <div class="tools-row">
+            <button class="cancel-btn" @click="openRentQueue('due_soon')">30 天内到期：{{ stats.due_soon ?? 0 }}</button>
+            <button class="cancel-btn" @click="openRentQueue('expired')">已到期未结单：{{ stats.expired ?? 0 }}</button>
+            <button class="cancel-btn" @click="switchAdminTab('renewals')">待审续租：{{ stats.pending_renewals ?? 0 }}</button>
+          </div>
+          <p>到期仅提示，不会自动回收资源或释放库存。</p>
+          <button class="cancel-btn" @click="downloadSummary" :disabled="busy">下载运营汇总 CSV</button>
         </div>
 
         <div v-if="adminTab === 'applications'" class="apps-tab fade-in">
           <h2 class="page-title">资源调度与审批中心</h2>
+          <div class="tools-row"><label>工单状态 <select v-model="statusFilter" class="flat-input glass-input" @change="changeStatusFilter"><option value="">全部</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label><label>租期 <select aria-label="租期" v-model="adminRentFilter" class="flat-input glass-input" @change="changeRentFilter"><option value="">全部租期</option><option value="due_soon">30 天内到期</option><option value="expired">已到期未结单</option></select></label></div>
           <div class="table-container glass-card">
             <table class="data-table">
               <thead><tr><th>申请方</th><th>需求机型</th><th>周期</th><th>当前状态</th><th>操作调度</th></tr></thead>
@@ -157,26 +239,54 @@
                 <tr v-for="app in allApplications" :key="app.id">
                   <td><div class="user-name">{{ app.customer_name }}</div><div class="user-contact">{{ app.contact }}</div></td>
                   <td class="bold-text">{{ app.server_name || '已下架节点' }}</td>
-                  <td>{{ app.duration_months }} 个月</td>
-                  <td><span :class="['status-badge', app.status.toLowerCase()]">{{ app.status }}</span></td>
+                  <td>{{ app.duration_months }} 个月<br>¥{{ app.quoted_total }}<details><summary>申请用途</summary>{{ app.usage_desc }}</details></td>
+                  <td><span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span><div v-if="app.expires_at" class="lease-line">{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></div></td>
                   <td class="action-cell">
                     <div v-if="app.status === 'Pending'" class="action-form">
-                      <textarea v-model="app.temp_info" placeholder="输入分配的IP、账号和初始化密码..." class="flat-input small-input glass-input"></textarea>
+                      <textarea v-model="approvalDrafts[app.id]" placeholder="填写节点标识及交接方式。不要填写密码或密钥。" class="flat-input small-input glass-input"></textarea>
                       <div class="action-buttons">
-                        <button class="btn-pass" @click="approveApp(app.id, app.temp_info)">开通交付</button>
-                        <button class="btn-reject" @click="rejectApp(app.id)">驳回</button>
-                        <button class="btn-delete" @click="deleteApp(app.id)">删除</button>
+                        <button class="btn-pass" :disabled="busy" @click="approveApp(app.id, approvalDrafts[app.id])">开通交付</button>
+                        <button class="btn-reject" :disabled="busy" @click="rejectApp(app.id)">驳回</button>
                       </div>
                     </div>
                     <div v-else class="action-finished">
-                      <span class="finished-text">✅ 已归档</span>
-                      <button class="btn-delete" @click="deleteApp(app.id)">清理旧工单</button>
+                      <span v-if="app.reason">{{ app.reason }}</span>
+                      <button v-if="app.status === 'Approved'" class="btn-reject" :disabled="busy" @click="completeApp(app.id)">确认回收并结单</button>
                     </div>
+                    <button class="btn-edit" @click="showHistory(app)">查看流转记录</button>
+                    <ul v-if="app.history"><li v-for="h in app.history" :key="h.id">{{ labels[h.from_status] }} → {{ labels[h.to_status] }} · {{ h.actor }} · {{ new Date(h.created_at).toLocaleString() }}</li><li v-if="!app.history.length">尚未处理</li></ul>
                   </td>
                 </tr>
+                <tr v-if="!allApplications.length"><td colspan="5">暂无工单</td></tr>
               </tbody>
             </table>
           </div>
+          <div class="tools-row" v-if="adminPage || allApplications.length === pageSize"><button class="cancel-btn" @click="loadAdminData(adminPage - 1)" :disabled="!adminPage || busy">上一页</button><span>第 {{ adminPage + 1 }} 页</span><button class="cancel-btn" @click="loadAdminData(adminPage + 1)" :disabled="allApplications.length < pageSize || busy">下一页</button></div>
+        </div>
+
+        <div v-if="adminTab === 'renewals'" class="apps-tab fade-in">
+          <h2 class="page-title">续租审批</h2>
+          <p>批准只延长现有租期，同一台机器不会再扣一份库存。</p>
+          <div class="tools-row"><label>续租状态 <select aria-label="续租状态" class="flat-input glass-input" v-model="renewalStatusFilter" @change="loadRenewalQueue()"><option value="Pending">待审批</option><option value="Approved">已批准</option><option value="Rejected">已拒绝</option><option value="Cancelled">已撤回</option></select></label></div>
+          <div class="table-container glass-card">
+            <table class="data-table">
+              <thead><tr><th>申请</th><th>续租报价</th><th>租期</th><th>处理</th></tr></thead>
+              <tbody>
+                <tr v-for="entry in renewalQueue" :key="entry.id">
+                  <td><strong>{{ entry.server_name }}</strong><br>{{ entry.customer_name }} · 原工单 #{{ entry.application_id }}<p v-if="entry.note">{{ entry.note }}</p></td>
+                  <td>{{ entry.months }} 个月 · ¥{{ entry.quoted_total }}<br><small>申请时锁定 ¥{{ money(entry.price_cents) }}/月</small></td>
+                  <td>申请时到期：{{ formatExpiry(entry.base_expires_at) }}<br><span v-if="entry.new_expires_at">新到期：{{ formatExpiry(entry.new_expires_at) }}</span></td>
+                  <td><div v-if="entry.status === 'Pending'" class="renew-actions">
+                    <button class="btn-pass" :disabled="busy" @click="approveRenewal(entry.id)">批准续租</button>
+                    <button class="btn-reject" :disabled="busy" @click="rejectRenewal(entry.id)">拒绝续租</button>
+                  </div>
+                  <span v-else>{{ entry.status === 'Approved' ? '已批准' : labels[entry.status] }}<span v-if="entry.decided_by_username"> · {{ entry.decided_by_username }}</span><span v-if="entry.reason"> · {{ entry.reason }}</span></span></td>
+                </tr>
+                <tr v-if="!renewalQueue.length"><td colspan="4">暂无续租申请</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tools-row" v-if="renewalPage || renewalQueue.length === pageSize"><button class="cancel-btn" @click="loadRenewalQueue(renewalPage - 1)" :disabled="!renewalPage || busy">上一页</button><span>第 {{ renewalPage + 1 }} 页</span><button class="cancel-btn" @click="loadRenewalQueue(renewalPage + 1)" :disabled="renewalQueue.length < pageSize || busy">下一页</button></div>
         </div>
 
         <div v-if="adminTab === 'products'" class="add-product-tab fade-in">
@@ -188,8 +298,8 @@
                 <tr v-for="server in servers" :key="server.id">
                   <td class="bold-text">{{ server.name }}</td>
                   <td><div style="font-size: 13px; color: #4b5563;">{{ server.cpu }}</div><div style="font-size: 13px; color: #4f46e5; font-weight: bold;" v-if="server.gpu">{{ server.gpu }}</div></td>
-                  <td style="color: #111827; font-weight: bold;">¥ {{ server.price_monthly }}/月</td>
-                  <td><button class="btn-edit" @click="openServerModal(server)">编辑</button><button class="btn-reject" style="margin-left:8px;" @click="deleteServer(server.id, server.name)">下架</button></td>
+                  <td style="color: #111827; font-weight: bold;">¥ {{ server.price_monthly }}/月<br>可交付 {{ server.available }} / {{ server.stock }} 台</td>
+                  <td><button class="btn-edit" @click="openServerModal(server)">编辑</button><button class="btn-reject" style="margin-left:8px;" @click="toggleServer(server)">{{ server.active ? "下架" : "上架" }}</button></td>
                 </tr>
               </tbody>
             </table>
@@ -226,8 +336,8 @@
     
     <Teleport to="body">
       <div v-if="showServerAdminModal" class="modal-overlay">
-        <div class="modal-content glass-card blur-heavy" style="max-width: 600px;">
-          <h3 class="modal-title">{{ isEditingServer ? '编辑节点配置' : '发布新算力节点' }}</h3>
+        <div class="modal-content glass-card blur-heavy" role="dialog" aria-modal="true" style="max-width: 600px;">
+          <h3 class="modal-title">{{ isEditingServer ? '编辑节点配置' : '发布新算力节点' }}</h3><p v-if="error" class="message-error" role="alert">{{ error }}</p>
           <div class="form-group"><label>商品名称</label><input v-model="newServer.name" class="flat-input glass-input" /></div>
           <div class="form-row">
             <div class="form-group half"><label>CPU 配置</label><input v-model="newServer.cpu" class="flat-input glass-input" /></div>
@@ -239,9 +349,19 @@
           </div>
           <div class="form-row">
             <div class="form-group half"><label>防御能力</label><input v-model="newServer.defense" class="flat-input glass-input" /></div>
-            <div class="form-group half"><label>月付价格 (¥)</label><input type="number" v-model="newServer.price_monthly" class="flat-input glass-input" /></div>
+            <div class="form-group half"><label>月付价格 (¥)</label><input type="number" step="0.01" min="0.01" v-model="newServer.price_monthly" class="flat-input glass-input" /></div>
           </div>
-          <div class="modal-actions"><button class="cancel-btn" @click="showServerAdminModal = false">取消</button><button class="submit-btn" @click="saveServer">{{ isEditingServer ? '保存修改' : '确认发布' }}</button></div>
+          <div class="form-row">
+            <div class="form-group half"><label>机房地区</label><input v-model.trim="newServer.region" maxlength="60" class="flat-input glass-input"></div>
+            <div class="form-group half"><label>存储规格</label><input v-model.trim="newServer.storage" maxlength="100" class="flat-input glass-input"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group half"><label>GPU 卡数（可选）</label><input type="number" v-model.number="newServer.gpu_count" min="1" max="32" class="flat-input glass-input"></div>
+            <div class="form-group half"><label>单卡显存（GB，可选）</label><input type="number" v-model.number="newServer.vram_gb" min="1" max="2048" class="flat-input glass-input"></div>
+          </div>
+          <div class="form-group"><label>机型说明</label><textarea v-model.trim="newServer.description" maxlength="1000" class="flat-input glass-input"></textarea></div>
+          <div class="form-group"><label>总库存（台）</label><input type="number" v-model.number="newServer.stock" min="1" max="10000" class="flat-input glass-input"></div>
+          <div class="modal-actions"><button class="cancel-btn" @click="showServerAdminModal = false; error = ''">取消</button><button class="submit-btn" @click="saveServer" :disabled="busy">{{ isEditingServer ? '保存修改' : '确认发布' }}</button></div>
         </div>
       </div>
     </Teleport>
@@ -253,169 +373,330 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-
-const apiBase = `http://${window.location.hostname}:8000`
+import { computed, onMounted, ref } from 'vue'
+import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
 const currentUser = ref(null)
 const isLoginMode = ref(true)
 const authForm = ref({ username: '', password: '' })
-const clientTab = ref('portal') 
-
+const clientTab = ref('portal')
 const servers = ref([])
 const myApplications = ref([])
 const showModal = ref(false)
 const selectedServer = ref(null)
-const form = ref({ customer_name: '', contact: '', usage_desc: '', duration_months: 1 })
+const blankApply = () => ({ customer_name: '', contact: '', usage_desc: '', duration_months: 1 })
+const form = ref(blankApply())
 const adminTab = ref('dashboard')
 const stats = ref({ total: 0, pending: 0, approved: 0 })
 const allApplications = ref([])
-
+const approvalDrafts = ref({})
+const renewalFor = ref(null)
+const renewalDraft = ref({ months: 1, note: '' })
+const renewMonthsValid = computed(() => Number.isInteger(renewalDraft.value.months) && renewalDraft.value.months >= 1 && renewalDraft.value.months <= 12)
+const ownRenewals = ref({})
+const ownRenewalPages = ref({})
+const renewalQueue = ref([])
+const renewalStatusFilter = ref('Pending')
+const renewalPage = ref(0)
+const money = cents => (cents / 100).toFixed(2)
 const showServerAdminModal = ref(false)
 const isEditingServer = ref(false)
 const editingServerId = ref(null)
-const newServer = ref({ name: '', cpu: '', gpu: '', memory: '', bandwidth: '', defense: '', price_monthly: '' })
-
-const globalSettings = ref({ platform_name: '算力平台租赁系统', copyright: '', bg_image: '', company_intro: '', enterprise_desc: '', contact_info: '' })
-const editSettings = ref({ platform_name: '', copyright: '', bg_image: '', company_intro: '', enterprise_desc: '', contact_info: '' })
+const blankServer = () => ({ name: '', cpu: '', gpu: '', memory: '', bandwidth: '', defense: '', price_monthly: '', stock: 1, region: '', storage: '', gpu_count: '', vram_gb: '', description: '' })
+const newServer = ref(blankServer())
+const globalSettings = ref({ platform_name: '算力租赁管理平台', copyright: '', bg_image: '', company_intro: '', enterprise_desc: '', contact_info: '' })
+const editSettings = ref({ ...globalSettings.value })
 const pwdForm = ref({ old_password: '', new_password: '', confirm_password: '' })
+const catalog = ref(emptyCatalogFilters())
+const chosen = ref([])
+const detail = ref(null)
+const showComparison = ref(false)
+const statusFilter = ref('')
+const myRentFilter = ref('')
+const adminRentFilter = ref('')
+const myPage = ref(0)
+const adminPage = ref(0)
+const pageSize = 25
+const busy = ref(false)
+const notice = ref('')
+const error = ref('')
+const labels = { Pending: '待审批', Approved: '已交付', Rejected: '已拒绝', Cancelled: '已撤回', Completed: '已结单' }
+const leaseLabels = { active: '租期内', due_soon: '即将到期', expired: '已到期' }
+const formatExpiry = value => new Date(value).toLocaleString('zh-CN', { hour12: false })
+const filteredServers = computed(() => catalogResults(servers.value, catalog.value))
+const availableModels = computed(() => servers.value.filter(item => item.available > 0).length)
+const regions = computed(() => [...new Set(servers.value.map(item => item.region).filter(Boolean))].sort((a,b) => a.localeCompare(b,'zh-CN')))
+const resetCatalog = () => { catalog.value = emptyCatalogFilters() }
+const chosenServers = computed(() => chosen.value.map(id => servers.value.find(item => item.id === id)).filter(Boolean))
+const toggleCompare = (id) => {
+  if (chosen.value.includes(id)) chosen.value = chosen.value.filter(item => item !== id)
+  else if (chosen.value.length < 3) chosen.value = [...chosen.value, id]
+}
+const gpuLabel = item => item.gpu?.trim() ? (item.gpu_count ? item.gpu_count + ' × ' : '') + item.gpu : '无独立 GPU'
+const vramLabel = item => item.gpu?.trim() ? (item.vram_gb ? item.vram_gb + ' GB / 卡' : '待确认') : '不适用'
+const compareRows = [
+  ['GPU', gpuLabel], ['单卡显存', vramLabel], ['CPU', i => i.cpu], ['内存', i => i.memory],
+  ['存储', i => i.storage || '待确认'], ['网络', i => i.bandwidth], ['地区', i => i.region || '待确认'],
+  ['库存', i => i.available ? i.available + ' 台可交付' : '候补'], ['月租', i => '¥' + i.price_monthly + ' / 台'],
+]
+const estimate = computed(() => {
+  const months = Number(form.value.duration_months)
+  return selectedServer.value && Number.isInteger(months) && months >= 1 && months <= 36
+    ? (selectedServer.value.price_cents * months / 100).toFixed(2) : ''
+})
 
-const fetchGlobalSettings = async () => {
-  try {
-    const res = await fetch(`${apiBase}/api/settings`)
-    const data = await res.json()
-    globalSettings.value = data
-    editSettings.value = { ...data }
-  } catch (e) { console.error("读取全局配置失败") }
+const clearSession = () => {
+  sessionStorage.removeItem('rental.session')
+  currentUser.value = null
+  servers.value = []
+  chosen.value = []; detail.value = null; showComparison.value = false; resetCatalog()
+  myApplications.value = []
+  allApplications.value = []
+  approvalDrafts.value = {}
+  renewalFor.value = null; ownRenewals.value = {}; ownRenewalPages.value = {}; renewalQueue.value = []; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
+  notice.value = ''
+  error.value = ''
+  authForm.value = { username: '', password: '' }
+  showModal.value = false
+  showServerAdminModal.value = false
+  selectedServer.value = null
+  form.value = blankApply()
+  myPage.value = 0
+  adminPage.value = 0
+  statusFilter.value = ''
+  myRentFilter.value = ''
+  adminRentFilter.value = ''
+  pwdForm.value = { old_password: '', new_password: '', confirm_password: '' }
 }
 
-const handleAuth = async () => {
-  // 👑 修复 Bug 1: 增加空账号密码校验
-  if (!authForm.value.username.trim() || !authForm.value.password.trim()) {
-    return alert("账号和密码不能为空！")
+const api = async (path, { method = 'GET', body } = {}) => {
+  const token = sessionStorage.getItem('rental.session')
+  const headers = {}
+  if (token) headers.Authorization = 'Bearer ' + token
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const response = await fetch('/api' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  if (response.status === 204) return null
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    if (response.status === 401 && token) clearSession()
+    const detail = typeof data.detail === 'string' ? data.detail : response.status === 422 ? '请检查输入格式、长度和数值范围。' : '请求未成功，请稍后重试。'
+    throw new Error(detail)
   }
-
-  const endpoint = isLoginMode.value ? '/api/login' : '/api/register'
-  try {
-    const res = await fetch(`${apiBase}${endpoint}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(authForm.value)
-    })
-    const data = await res.json()
-    if (res.ok) {
-      if (isLoginMode.value) {
-        currentUser.value = data.user
-        if(currentUser.value.role === 'admin') {
-          switchAdminTab('dashboard')
-        } else {
-          clientTab.value = 'portal' 
-          fetchServers()
-        }
-      } else {
-        alert("注册成功，请登录！")
-        isLoginMode.value = true
-        authForm.value.password = ''
-      }
-    } else { alert(data.detail) }
-  } catch (e) { alert("网络错误") }
+  return data
 }
 
-const logout = () => { currentUser.value = null; authForm.value = {username:'', password:''} }
-const fetchServers = async () => { const res = await fetch(`${apiBase}/api/servers`); servers.value = await res.json() }
-const loadMyApps = async () => { const res = await fetch(`${apiBase}/api/user/${currentUser.value.id}/applications`); myApplications.value = await res.json() }
-const openApplyModal = (server) => { selectedServer.value = server; showModal.value = true }
-const submitApply = async () => {
-  await fetch(`${apiBase}/api/applications`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ server_id: selectedServer.value.id, user_id: currentUser.value.id, ...form.value })
-  })
-  alert('申请成功！'); showModal.value = false; loadMyApps(); clientTab.value = 'my_apps'
+const run = async (work) => {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try { await work() } catch (e) { error.value = e instanceof TypeError ? '无法连接服务，请稍后再试。' : e.message }
+  finally { busy.value = false }
 }
-
+const fetchGlobalSettings = async () => {
+  const values = await api('/settings')
+  globalSettings.value = { ...globalSettings.value, ...values }
+  editSettings.value = { ...globalSettings.value }
+}
+const fetchServerData = async () => {
+  servers.value = await api(currentUser.value?.role === 'admin' ? '/admin/servers' : '/servers')
+  const ids = new Set(servers.value.map(item => item.id))
+  chosen.value = chosen.value.filter(id => ids.has(id))
+}
+const fetchServers = () => run(fetchServerData)
+const fetchMyData = async (page = 0) => {
+  const query = new URLSearchParams({ limit: pageSize, offset: page * pageSize })
+  if (myRentFilter.value) query.set('rental_window', myRentFilter.value)
+  myApplications.value = await api('/me/applications?' + query)
+  myPage.value = page
+}
+const loadMyApps = (page = 0) => run(() => fetchMyData(page))
+const fetchAdminData = async (page = 0) => {
+  const query = new URLSearchParams({ limit: pageSize, offset: page * pageSize })
+  if (statusFilter.value) query.set('status', statusFilter.value)
+  if (adminRentFilter.value) query.set('rental_window', adminRentFilter.value)
+  const [summary, entries] = await Promise.all([api('/admin/stats'), api('/admin/applications?' + query)])
+  stats.value = summary
+  allApplications.value = entries
+  adminPage.value = page
+}
+const loadAdminData = (page = 0) => run(() => fetchAdminData(page))
+const changeStatusFilter = () => {
+  if (statusFilter.value !== 'Approved') adminRentFilter.value = ''
+  loadAdminData()
+}
+const changeRentFilter = () => {
+  if (adminRentFilter.value) statusFilter.value = 'Approved'
+  loadAdminData()
+}
+const openRentQueue = window => {
+  adminTab.value = 'applications'
+  adminRentFilter.value = window
+  changeRentFilter()
+}
+const handleAuth = () => run(async () => {
+  if (!/^[a-zA-Z0-9_.-]{3,50}$/.test(authForm.value.username.trim())) throw new Error('用户名需为 3–50 位字母、数字、点、下划线或短横线。')
+  if (!authForm.value.password || (!isLoginMode.value && authForm.value.password.length < 10)) throw new Error('请输入密码；新账号密码至少 10 位。')
+  const data = await api(isLoginMode.value ? '/login' : '/register', { method: 'POST', body: authForm.value })
+  authForm.value.password = ''
+  if (!isLoginMode.value) { isLoginMode.value = true; notice.value = '注册成功，请登录。'; return }
+  sessionStorage.setItem('rental.session', data.access_token)
+  currentUser.value = data.user
+  clientTab.value = 'portal'
+  adminTab.value = 'dashboard'
+  if (data.user.role === 'admin') await fetchAdminData()
+})
+const logout = () => run(async () => {
+  try { await api('/logout', { method: 'POST' }) }
+  finally { clearSession() }
+})
+const openApplyModal = (server) => { selectedServer.value = server; form.value = blankApply(); showModal.value = true }
+const submitApply = () => run(async () => {
+  await api('/applications', { method: 'POST', body: { server_id: selectedServer.value.id, ...form.value } })
+  showModal.value = false
+  clientTab.value = 'my_apps'
+  myRentFilter.value = ''
+  await fetchMyData()
+  notice.value = '申请已提交，报价已保留，管理员审批后才会占用库存。'
+})
+const cancelApp = (id) => {
+  if (!confirm('撤回这条待审批申请？')) return
+  run(async () => { await api('/me/applications/' + id + '/cancel', { method: 'POST' }); await fetchMyData(myPage.value); notice.value = '申请已撤回。' })
+}
 const switchAdminTab = (tab) => {
-  adminTab.value = tab; 
-  if(tab === 'dashboard' || tab === 'applications') loadAdminData()
-  else if(tab === 'products') fetchServers()
+  adminTab.value = tab
+  if (tab === 'dashboard' || tab === 'applications') loadAdminData()
+  if (tab === 'products') fetchServers()
+  if (tab === 'renewals') { renewalStatusFilter.value = 'Pending'; loadRenewalQueue() }
 }
-
-const loadAdminData = async () => {
-  const resStats = await fetch(`${apiBase}/api/admin/stats`); stats.value = await resStats.json()
-  const resApps = await fetch(`${apiBase}/api/admin/applications`); allApplications.value = await resApps.json()
+const decide = (id, body) => run(async () => {
+  await api('/admin/applications/' + id, { method: 'PUT', body })
+  delete approvalDrafts.value[id]
+  await fetchAdminData()
+  notice.value = '工单已更新。'
+})
+const approveApp = (id, info) => decide(id, { status: 'Approved', assigned_info: (info || '').trim() })
+const rejectApp = (id) => {
+  const reason = prompt('请填写让申请人看到的拒绝原因')
+  if (reason?.trim()) decide(id, { status: 'Rejected', reason: reason.trim() })
 }
-const approveApp = async (id, info) => {
-  if(!info) return alert("请填写分配给客户的节点信息！")
-  await fetch(`${apiBase}/api/admin/applications/${id}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status: 'Approved', assigned_info: info })
-  })
-  loadAdminData()
+const completeApp = (id) => {
+  if (confirm('请先确认实际资源已回收。结单后库存会释放，交付说明会清除。')) decide(id, { status: 'Completed' })
 }
-const rejectApp = async (id) => {
-  await fetch(`${apiBase}/api/admin/applications/${id}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status: 'Rejected', assigned_info: '' })
-  })
-  loadAdminData()
-}
-
-const deleteApp = async (id) => {
-  if (!confirm('⚠️ 确定要彻底删除这条工单记录吗？')) return
-  await fetch(`${apiBase}/api/admin/applications/${id}`, { method: 'DELETE' })
-  loadAdminData()
-}
-
+const showHistory = (entry) => run(async () => {
+  const history = await api('/admin/applications/' + entry.id + '/history')
+  entry.history = history
+})
 const openServerModal = (server) => {
-  if (server) { isEditingServer.value = true; editingServerId.value = server.id; newServer.value = { ...server } } 
-  else { isEditingServer.value = false; editingServerId.value = null; newServer.value = { name: '', cpu: '', gpu: '', memory: '', bandwidth: '', defense: '', price_monthly: '' } }
+  isEditingServer.value = Boolean(server)
+  editingServerId.value = server?.id
+  newServer.value = Object.fromEntries(Object.entries(blankServer()).map(([k, v]) => [k, server?.[k] ?? v]))
   showServerAdminModal.value = true
 }
-
-const saveServer = async () => {
-  if (!newServer.value.name || !newServer.value.price_monthly) return alert('商品名称和月付价格必填！')
-  const endpoint = isEditingServer.value ? `/api/admin/servers/${editingServerId.value}` : `/api/admin/servers`
-  const method = isEditingServer.value ? 'PUT' : 'POST'
-  await fetch(`${apiBase}${endpoint}`, {
-    method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newServer.value)
-  })
-  alert(isEditingServer.value ? '商品修改成功！' : '商品上架成功！')
+const saveServer = () => run(async () => {
+  const endpoint = isEditingServer.value ? '/admin/servers/' + editingServerId.value : '/admin/servers'
+  const body = { ...newServer.value, gpu_count: newServer.value.gpu_count === '' ? null : newServer.value.gpu_count, vram_gb: newServer.value.vram_gb === '' ? null : newServer.value.vram_gb }
+  await api(endpoint, { method: isEditingServer.value ? 'PUT' : 'POST', body })
   showServerAdminModal.value = false
-  fetchServers()
-}
-const deleteServer = async (id, name) => {
-  if (!confirm(`确定要下架并删除 [${name}] 吗？`)) return
-  await fetch(`${apiBase}/api/admin/servers/${id}`, { method: 'DELETE' })
-  alert('商品已下架')
-  fetchServers()
-}
-
-const saveSettings = async () => {
-  await fetch(`${apiBase}/api/admin/settings`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(editSettings.value)
-  })
-  alert('平台定制及门户信息已全面同步！')
-  fetchGlobalSettings() 
-}
-
-const changePassword = async () => {
-  if (pwdForm.value.new_password !== pwdForm.value.confirm_password) return alert('两次输入的新密码不一致！')
-  if (pwdForm.value.new_password.length < 6) return alert('新密码长度不能少于6位！')
-  
-  const res = await fetch(`${apiBase}/api/admin/password`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: currentUser.value.id, old_password: pwdForm.value.old_password, new_password: pwdForm.value.new_password })
-  })
-  const data = await res.json()
-  if(res.ok) {
-    alert(data.message); logout(); pwdForm.value = { old_password: '', new_password: '', confirm_password: '' }
-  } else { alert(data.detail) }
-}
-
-onMounted(() => { 
-  fetchGlobalSettings(); 
-  if(currentUser.value && currentUser.value.role === 'user') fetchServers() 
+  await fetchServerData()
+  notice.value = '节点配置已保存。'
 })
+const toggleServer = (server) => {
+  if (server.active && !confirm('下架后不能提交新申请或交付已有待审批申请。历史记录会保留，确定下架？')) return
+  run(async () => {
+    await api('/admin/servers/' + server.id + '/availability?active=' + !server.active, { method: 'PUT' })
+    await fetchServerData(); notice.value = server.active ? '节点已下架。' : '节点已重新上架。'
+  })
+}
+const openRenewal = app => { renewalFor.value = app; renewalDraft.value = { months: 1, note: '' } }
+const getRenewalHistory = async (id, page = 0) => {
+  ownRenewals.value[id] = await api('/me/applications/' + id + '/renewals?limit=' + pageSize + '&offset=' + page * pageSize)
+  ownRenewalPages.value[id] = page
+}
+const toggleRenewalHistory = id => {
+  if (ownRenewals.value[id]) { delete ownRenewals.value[id]; delete ownRenewalPages.value[id] }
+  else run(() => getRenewalHistory(id))
+}
+const loadRenewalHistory = (id, direction) => run(() => getRenewalHistory(id, Math.max(0, ownRenewalPages.value[id] + direction)))
+const submitRenewal = () => run(async () => {
+  const entry = renewalFor.value
+  if (!entry || !renewMonthsValid.value) return
+  try {
+    await api('/me/applications/' + entry.id + '/renewals', { method:'POST', body:{
+      months:renewalDraft.value.months, note:renewalDraft.value.note, expected_price_cents:entry.renewal_price_cents, expected_expiry:entry.expires_at,
+    } })
+  } catch (e) {
+    renewalFor.value = null
+    await fetchMyData(myPage.value)
+    throw e
+  }
+  renewalFor.value = null
+  await fetchMyData(myPage.value)
+  await getRenewalHistory(entry.id)
+  notice.value = '续租申请已提交，等待管理员审批。'
+})
+const withdrawRenewal = (application, renewal) => {
+  if (!confirm('撤回这笔续租申请？原订单仍有效。')) return
+  run(async () => {
+    await api('/me/renewals/' + renewal + '/cancel', { method:'POST' })
+    await fetchMyData(myPage.value)
+    await getRenewalHistory(application)
+    notice.value = '续租已撤回，原租期不变。'
+  })
+}
+const fetchRenewalQueue = async (page = 0) => {
+  const q = new URLSearchParams({ status:renewalStatusFilter.value, limit:pageSize, offset:page * pageSize })
+  renewalQueue.value = await api('/admin/renewals?' + q)
+  renewalPage.value = page
+}
+const loadRenewalQueue = (page = 0) => run(() => fetchRenewalQueue(page))
+const changeRenewal = (id, data) => run(async () => {
+  await api('/admin/renewals/' + id, { method:'PUT', body:data })
+  await fetchRenewalQueue(renewalPage.value)
+  notice.value = data.status === 'Approved' ? '续租已批准，原租期已更新。' : '续租已拒绝，原租期不变。'
+})
+const approveRenewal = id => {
+  if (confirm('批准后会延长原租期，不会增加库存占用。确认批准？')) changeRenewal(id, {status:'Approved'})
+}
+const rejectRenewal = id => {
+  const reason = prompt('请填写拒绝续租的原因')
+  if (reason?.trim()) changeRenewal(id, {status:'Rejected', reason:reason.trim()})
+}
+const downloadSummary = () => run(async () => {
+  const token = sessionStorage.getItem('rental.session')
+  const response = await fetch('/api/admin/reports/summary.csv', { headers: { Authorization: 'Bearer ' + token } })
+  if (!response.ok) throw new Error('报表服务暂不可用，请稍后再试。')
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(await response.blob())
+  link.href = url
+  link.download = 'rental-summary.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  notice.value = '运营汇总已生成。'
+})
+const saveSettings = () => run(async () => {
+  const { id, ...body } = editSettings.value
+  await api('/admin/settings', { method: 'PUT', body })
+  await fetchGlobalSettings()
+  notice.value = '平台配置已更新。'
+})
+const changePassword = () => run(async () => {
+  const { old_password, new_password, confirm_password } = pwdForm.value
+  if (new_password !== confirm_password) throw new Error('两次输入的新密码不一致。')
+  if (new_password.length < 10) throw new Error('新密码至少 10 位。')
+  await api('/me/password', { method: 'PUT', body: { old_password, new_password } })
+  clearSession()
+  notice.value = '密码已更新，请重新登录。'
+})
+onMounted(() => run(async () => {
+  await fetchGlobalSettings()
+  if (sessionStorage.getItem('rental.session')) {
+    currentUser.value = await api('/me')
+    if (currentUser.value.role === 'admin') await fetchAdminData()
+  }
+}))
 </script>
+
 
 <style scoped>
 /* ================= 全局 & 变量 ================= */
@@ -571,4 +852,113 @@ onMounted(() => {
 .app-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;}
 .success-info { padding: 18px; border-radius: 12px; border: 1px solid rgba(16, 185, 129, 0.2); margin-top: 16px;}
 .empty-state { text-align: center; padding: 60px 0; color: #6b7280; font-size: 16px; font-weight: 600;}
+
+.message { position: sticky; top: 72px; z-index: 30; margin: 10px auto; max-width: 88vw; padding: 10px 18px; border: 1px solid #a7f3d0; border-radius: 8px; background: #ecfdf5; color: #065f46; }
+.message-error { color: #991b1b; border-color: #fecaca; background: #fef2f2; }
+.tools-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 14px 0; }
+.tools-row label { display: flex; gap: 8px; align-items: center; }
+.tools-row input:not([type=checkbox]) { width: min(270px, 52vw); }
+button.toggle-text { background: transparent; border: 0; }
+button:disabled { cursor: not-allowed; opacity: .6; }
+.table-container { overflow-x: auto; }
+.modal-content { max-height: 88vh; overflow-y: auto; }
+@media (max-width: 700px) {
+  .admin-dashboard-layout { display: block; }
+  .admin-sidebar { width: auto; height: auto; min-height: 0; position: static; }
+  .admin-menu { display: flex; flex-wrap: wrap; }
+  .admin-content { padding: 16px; min-width: 0; }
+  .stats-grid, .portal-sections-grid { grid-template-columns: 1fr; }
+  .top-nav { flex-wrap: wrap; gap: 8px; }
+}
+.lease-line { padding-top: 8px; font-size: .9rem; }
+.lease-tag { display: inline-block; margin-left: 4px; padding: 2px 7px; border-radius: 8px; background: #e0e7ff; color: #3730a3; white-space: nowrap; }
+.lease-tag.due_soon { background: #fef3c7; color: #92400e; }
+.lease-tag.expired { background: #fee2e2; color: #991b1b; }
+.market-shell { --market-ink:#10203b; --market-muted:#51627e; --market-line:#dce5f1; --market-accent:#2846c7; max-width:1240px; margin:0 auto; color:var(--market-ink); }
+.market-hero { margin:8px 0 24px; padding:30px 36px; display:flex; align-items:center; justify-content:space-between; gap:24px; border-radius:20px; background:linear-gradient(115deg,#112044,#233c8d 72%,#3457c7); color:white; box-shadow:0 14px 40px #18348025; }
+.market-eyebrow { font-size:11px; font-weight:700; letter-spacing:.22em; color:#bdccff; }
+.market-hero h1 { font-size:clamp(26px,4vw,39px); margin:8px 0 5px; letter-spacing:.02em; }
+.market-hero p { color:#e4ebff; margin:8px 0 0; font-size:15px; }
+.market-kpis { display:flex; gap:10px; flex-shrink:0; }
+.market-kpis div { min-width:88px; padding:11px 16px; text-align:center; border-radius:12px; border:1px solid #8eaafa5c; background:#ffffff12; }
+.market-kpis strong,.market-kpis span { display:block; }
+.market-kpis strong { font-size:27px; }
+.market-kpis span { font-size:12px; color:#e0e8ff; margin-top:4px; }
+.market-layout { display:grid; grid-template-columns:244px minmax(0,1fr); gap:20px; align-items:start; }
+.market-filter { position:sticky; top:88px; border:1px solid var(--market-line); border-radius:16px; background:#f9fbff; padding:18px; }
+.market-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.market-heading h2,.market-result-head h2 { font-size:18px; margin:0; color:#142648; }
+.market-filter label { display:grid; gap:6px; margin-top:14px; font-weight:600; font-size:13px; }
+.market-filter input:not([type=checkbox]),.market-filter select,.market-result-head select { box-sizing:border-box; width:100%; min-width:0; height:38px; border:1px solid #cad8ed; border-radius:8px; background:white; padding:0 9px; color:#22334e; font:inherit; }
+.market-filter label.market-checkbox { display:flex; align-items:center; gap:8px; }
+.market-filter label.market-checkbox input { accent-color:var(--market-accent); }
+.market-result-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 12px; }
+.market-result-head label { display:flex; align-items:center; gap:8px; font-size:13px; white-space:nowrap; }
+.market-result-head h2 span { font-size:12px; font-weight:500; color:var(--market-muted); padding-left:7px; white-space:nowrap; }
+.market-card { background:#fff; border:1px solid var(--market-line); border-radius:16px; padding:18px 20px; margin-bottom:13px; box-shadow:0 5px 18px #1f3b6210; }
+.market-card-heading,.market-card-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.market-card-heading h3 { margin:7px 0 3px; font-size:20px; overflow-wrap:anywhere; }
+.market-card-heading p { color:#334e78; margin:0; font-size:13px; overflow-wrap:anywhere; }
+.machine-tags { display:flex; flex-wrap:wrap; gap:6px; }
+.machine-tags span { padding:3px 7px; border-radius:6px; color:#25467a; background:#eaf1fd; font-size:11px; overflow-wrap:anywhere; }
+.stock-pill { flex-shrink:0; align-self:flex-start; padding:6px 10px; border-radius:80px; background:#e5f7ef; color:#176449; font-size:12px; font-weight:700; white-space:nowrap; }
+.stock-pill.stock-wait { background:#ffedd5; color:#92400e; }
+.machine-specs,.market-detail-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:15px 0; }
+.machine-specs div,.market-detail-grid div { background:#f3f7fd; padding:8px 9px; border-radius:8px; }
+.machine-specs dt,.market-detail-grid dt { color:#526689; font-size:11px; margin-bottom:4px; }
+.machine-specs dd,.market-detail-grid dd { margin:0; font-size:13px; font-weight:650; overflow-wrap:anywhere; }
+.market-card-footer { padding-top:12px; border-top:1px solid #edf1f7; }
+.market-price { white-space:nowrap; }
+.market-price strong { color:#1c3281; font-size:22px; }
+.market-price span { color:#5b6c86; font-size:12px; }
+.market-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; }
+.market-shell button,.market-dialog button { border:1px solid #c9d7f0; border-radius:8px; background:#fff; color:#223f85; padding:8px 10px; font-weight:650; cursor:pointer; }
+.market-shell button:hover:not(:disabled),.market-dialog button:hover:not(:disabled) { border-color:#355bcb; }
+.market-shell button[aria-pressed=true] { background:#e7efff; color:#18379a; }
+.market-shell button.market-primary,.market-dialog button.market-primary { background:#2846c7; color:#fff; border-color:#2846c7; }
+.market-shell button:focus-visible,.market-shell input:focus-visible,.market-shell select:focus-visible,.market-dialog button:focus-visible { outline:2px solid #436aff; outline-offset:2px; }
+.market-empty { border:1px dashed #b5c5e0; border-radius:14px; background:#f8fbff; color:#344a70; padding:28px; text-align:center; }
+.compare-tray { position:sticky; bottom:10px; display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:16px; z-index:15; padding:12px 14px; border-radius:12px; border:1px solid #bacbf0; background:#f7faff; box-shadow:0 8px 22px #142b6140; }
+.compare-tray>div { display:flex; align-items:center; flex:1; flex-wrap:wrap; gap:6px; min-width:0; }
+.compare-chip { padding:4px 5px 4px 8px; background:#e5edfe; color:#183477; border-radius:6px; font-size:12px; overflow-wrap:anywhere; }
+.compare-chip button { padding:0 4px; }
+.market-dialog { background:#fff; color:#152547; width:min(580px,calc(100vw - 36px)); box-sizing:border-box; overflow-wrap:anywhere; }
+.market-dialog p { color:#405575; }
+.market-detail-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.compare-dialog { width:min(780px,calc(100vw - 36px)); }
+.compare-table { overflow:auto; margin-top:12px; }
+.compare-table table { border-collapse:collapse; width:100%; min-width:295px; font-size:13px; }
+.compare-table th,.compare-table td { padding:9px 8px; border-bottom:1px solid #e0e8f4; text-align:left; }
+.compare-table thead th { background:#edf3ff; color:#183787; }
+.my-apps-container .tools-row label { white-space:nowrap; }
+.my-apps-container .app-details { display:flex; flex-wrap:wrap; gap:6px 15px; }
+@media (max-width:880px) {
+ .market-layout { grid-template-columns:190px minmax(0,1fr); gap:12px; }
+ .market-filter { padding:12px; }
+ .machine-specs { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ .market-card-footer { align-items:flex-start; flex-direction:column; }
+ .market-actions { justify-content:flex-start; }
+}
+@media (max-width:650px) {
+ .market-hero { display:block; padding:18px; margin-bottom:14px; }
+ .market-kpis { margin-top:12px; }
+ .market-kpis div { min-width:70px; padding:6px 8px; }
+ .market-kpis strong { font-size:21px; }
+ .market-layout { display:block; }
+ .market-filter { position:static; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; margin-bottom:14px; }
+ .market-filter .market-heading { grid-column:1/-1; }
+ .market-filter label { margin-top:0; }
+ .market-card { padding:13px; }
+ .market-card-heading h3 { font-size:16px; }
+ .market-actions button { font-size:12px; }
+ .market-detail-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.renew-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:9px 0; }
+.renew-panel { margin-top:12px; background:#f5f7fd; padding:12px; border:1px solid #dce5f1; border-radius:10px; }
+.renew-panel h4 { margin:0 0 8px; }
+.renew-panel label { display:grid; gap:4px; margin:8px 0; font-weight:600; }
+.renew-panel input,.renew-panel textarea { max-width:100%; box-sizing:border-box; border:1px solid #bfcee8; border-radius:7px; background:white; padding:7px 9px; font:inherit; }
+.renew-panel input { max-width:100px; }
+.renew-panel p,.renew-history { margin:6px 0; font-size:13px; }
+.renew-history li { padding:4px 0; overflow-wrap:anywhere; }
 </style>

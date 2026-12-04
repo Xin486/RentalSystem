@@ -18,3 +18,9 @@ env/
 .vscode/
 .idea/
 .DS_Store
+
+# Local runtime and test artifacts
+.venv/
+data/
+*.sqlite3*
+.pytest_cache/
