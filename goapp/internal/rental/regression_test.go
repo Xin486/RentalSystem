@@ -1,0 +1,188 @@
+package rental
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+)
+
+func regressions(t *testing.T, dsn string) {
+	s := makeStore(t, dsn)
+	if e := s.Init(context.Background(), "admin", pass); e != nil {
+		t.Fatal(e)
+	}
+	c := requester{NewAPI(s, "", "")}
+	admin := login(t, c, "admin")
+	t.Run("account-password-sessions", func(t *testing.T) {
+		u := addUser(t, c, "regression-account")
+		oldSession := login(t, c, "REGRESSION-ACCOUNT")
+		check(t, c.call("POST", "/api/register", "", Bag{"username": "REGRESSION-ACCOUNT", "password": pass}), 409)
+		check(t, c.call("POST", "/api/login", "", Bag{"username": "regression-account", "password": "not-the-password"}), 401)
+		check(t, c.call("PUT", "/api/me/password", u, Bag{"old_password": "wrong", "new_password": "new-test-pwd-2026"}), 400)
+		check(t, c.call("PUT", "/api/me/password", u, Bag{"old_password": pass, "new_password": "new-test-pwd-2026"}), 200)
+		for _, h := range []string{u, oldSession} {
+			check(t, c.call("GET", "/api/me", h, nil), 401)
+		}
+		check(t, c.call("POST", "/api/login", "", Bag{"username": "regression-account", "password": pass}), 401)
+		nw := check(t, c.call("POST", "/api/login", "", Bag{"username": "regression-account", "password": "new-test-pwd-2026"}), 200)
+		check(t, c.call("POST", "/api/logout", str(nw["access_token"]), nil), 204)
+		check(t, c.call("GET", "/api/me", str(nw["access_token"]), nil), 401)
+	})
+	t.Run("settings-catalog-stock", func(t *testing.T) {
+		u := addUser(t, c, "regression-catalog")
+		route := "/api/admin/settings"
+		patch := Bag{"platform_name": "回归算力平台", "contact_info": "demo@example.test", "company_intro": "验收"}
+		check(t, c.call("PUT", route, u, patch), 403)
+		check(t, c.call("PUT", route, admin, patch), 200)
+		if check(t, c.call("GET", "/api/settings", "", nil), 200)["platform_name"] != "回归算力平台" {
+			t.Fatal("not persisted")
+		}
+		n := makeServer(t, c, admin)
+		p := fmt.Sprintf("/api/admin/servers/%d", n)
+		updated := Bag{"name": "已改价 A100", "cpu": "32C", "gpu": "A100", "memory": "128GB", "bandwidth": "10 GbE", "price_monthly": "2500", "stock": 2, "region": "苏州", "vram_gb": 80, "gpu_count": 2, "storage": "2 TB NVMe"}
+		check(t, c.call("PUT", p, admin, updated), 200)
+		if row := entryByID(t, array(t, c.call("GET", "/api/admin/servers", admin, nil)), n); row["region"] != "苏州" || row["price_monthly"] != "2500.00" {
+			t.Fatal(row)
+		}
+		one := submitOrder(t, c, u, n)
+		check(t, c.call("PUT", fmt.Sprintf("/api/admin/applications/%d", one), admin, Bag{"status": "Approved", "assigned_info": "验收交接"}), 200)
+		two := submitOrder(t, c, u, n)
+		check(t, c.call("PUT", fmt.Sprintf("/api/admin/applications/%d", two), admin, Bag{"status": "Approved", "assigned_info": "验收交接"}), 200)
+		updated["stock"] = 1
+		check(t, c.call("PUT", p, admin, updated), 409)
+		check(t, c.call("PUT", p+"/availability?active=false", admin, nil), 200)
+		for _, s := range array(t, c.call("GET", "/api/servers", "", nil)) {
+			if s["id"] == float64(n) {
+				t.Fatal("archived node still public")
+			}
+		}
+		if entryByID(t, array(t, c.call("GET", "/api/me/applications", u, nil)), one)["server_name"] != "已改价 A100" {
+			t.Fatal("historical name lost")
+		}
+		check(t, c.call("PUT", p+"/availability?active=true", admin, nil), 200)
+		entryByID(t, array(t, c.call("GET", "/api/servers", "", nil)), n)
+	})
+	t.Run("form-cancel-rejection-and-pagination", func(t *testing.T) {
+		u := addUser(t, c, "regression-orders")
+		v := addUser(t, c, "regression-other")
+		n := makeServer(t, c, admin)
+		for _, payload := range []Bag{
+			{"server_id": n, "customer_name": "示例", "contact": "demo@example.test", "usage_desc": "测试", "duration_months": 1.5},
+			{"server_id": n, "customer_name": " ", "contact": "demo@example.test", "usage_desc": "测试", "duration_months": 1},
+			{"server_id": n, "customer_name": "示例", "contact": "", "usage_desc": "测试", "duration_months": 1},
+		} {
+			check(t, c.call("POST", "/api/applications", u, payload), 422)
+		}
+		one := submitOrder(t, c, u, n)
+		path := fmt.Sprintf("/api/me/applications/%d/cancel", one)
+		check(t, c.call("POST", path, v, nil), 404)
+		check(t, c.call("POST", path, u, nil), 200)
+		check(t, c.call("POST", path, u, nil), 409)
+		two := submitOrder(t, c, u, n)
+		p := fmt.Sprintf("/api/admin/applications/%d", two)
+		check(t, c.call("PUT", p, admin, Bag{"status": "Rejected"}), 422)
+		check(t, c.call("PUT", p, admin, Bag{"status": "Rejected", "reason": "验收拒绝原因"}), 200)
+		history := array(t, c.call("GET", p+"/history", admin, nil))
+		if len(history) != 1 || history[0]["to_status"] != "Rejected" {
+			t.Fatal(history)
+		}
+		check(t, c.call("GET", p+"/history", u, nil), 403)
+		current := array(t, c.call("GET", "/api/me/applications?status=Rejected&limit=1", u, nil))
+		if len(current) != 1 || current[0]["reason"] != "验收拒绝原因" {
+			t.Fatal(current)
+		}
+		if len(array(t, c.call("GET", "/api/me/applications?limit=1&offset=2", u, nil))) != 0 {
+			t.Fatal("pagination incorrect")
+		}
+		if len(array(t, c.call("GET", "/api/me/applications", v, nil))) != 0 {
+			t.Fatal("cross-account records")
+		}
+	})
+	t.Run("renewal-quotes-and-withdrawal", func(t *testing.T) {
+		u := addUser(t, c, "regression-renewal")
+		n := makeServer(t, c, admin)
+		one := submitOrder(t, c, u, n)
+		path := fmt.Sprintf("/api/admin/applications/%d", one)
+		check(t, c.call("PUT", path, admin, Bag{"status": "Approved", "assigned_info": "验收交接"}), 200)
+		row := entryByID(t, array(t, c.call("GET", "/api/me/applications", u, nil)), one)
+		p := fmt.Sprintf("/api/me/applications/%d/renewals", one)
+		check(t, c.call("POST", p, u, Bag{"months": 2, "expected_price_cents": 1, "expected_expiry": row["expires_at"]}), 409)
+		quote := Bag{"months": 2, "expected_price_cents": row["renewal_price_cents"], "expected_expiry": row["expires_at"]}
+		r := check(t, c.call("POST", p, u, quote), 201)
+		check(t, c.call("POST", p, u, quote), 409)
+		check(t, c.call("PUT", path, admin, Bag{"status": "Completed"}), 409)
+		check(t, c.call("POST", fmt.Sprintf("/api/me/renewals/%.0f/cancel", r["id"]), u, nil), 200)
+		r = check(t, c.call("POST", p, u, quote), 201)
+		decision := fmt.Sprintf("/api/admin/renewals/%.0f", r["id"])
+		check(t, c.call("PUT", decision, admin, Bag{"status": "Rejected"}), 422)
+		check(t, c.call("PUT", decision, admin, Bag{"status": "Rejected", "reason": "验收拒绝"}), 200)
+		records := array(t, c.call("GET", p, u, nil))
+		if len(records) != 2 || records[0]["status"] != "Rejected" || records[1]["status"] != "Cancelled" {
+			t.Fatal(records)
+		}
+		check(t, c.call("PUT", path, admin, Bag{"status": "Completed"}), 200)
+		check(t, c.call("POST", p, u, quote), 409)
+	})
+	t.Run("report-service-failure-and-secret", func(t *testing.T) {
+		service := httptest.NewServer(NewReports(s, secret))
+		defer service.Close()
+		response, err := http.Get(service.URL + "/internal/stats")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != 403 {
+			t.Fatal(response.StatusCode)
+		}
+		failed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "offline", 503) }))
+		defer failed.Close()
+		a := requester{NewAPI(s, failed.URL, secret)}
+		v := check(t, a.call("GET", "/api/admin/stats", admin, nil), 200)
+		if v["total"] == nil {
+			t.Fatal("fallback dashboard unavailable")
+		}
+		check(t, a.call("GET", "/api/admin/reports/summary.csv", admin, nil), 503)
+	})
+	t.Run("application-clock-filters", func(t *testing.T) {
+		// seed isolated orders through the normal API; backdate in this disposable database only.
+		u := addUser(t, c, "regression-deadline")
+		machine := makeServer(t, c, admin)
+		one := submitOrder(t, c, u, machine)
+		p := fmt.Sprintf("/api/admin/applications/%d", one)
+		check(t, c.call("PUT", p, admin, Bag{"status": "Approved", "assigned_info": "演示"}), 200)
+		s.Write(context.Background(), func(q sessionDB) {
+			q.exec("UPDATE applications SET decided_at=? WHERE id=?", now(time.Now().Add(-100*24*time.Hour)), one)
+		})
+		expired := array(t, c.call("GET", "/api/me/applications?rental_window=expired", u, nil))
+		if len(expired) != 1 || expired[0]["lease_state"] != "expired" {
+			t.Fatal(expired)
+		}
+		if entryByID(t, array(t, c.call("GET", "/api/servers", "", nil)), machine)["available"] != float64(0) {
+			t.Fatal("expiry freed stock")
+		}
+	})
+}
+
+func entryByID(t *testing.T, rows []Bag, id int) Bag {
+	t.Helper()
+	for _, row := range rows {
+		if row["id"] == float64(id) {
+			return row
+		}
+	}
+	t.Fatalf("record %d not found", id)
+	return nil
+}
+
+func TestFullRegressionSQLite(t *testing.T) { regressions(t, "") }
+func TestFullRegressionPostgres(t *testing.T) {
+	dsn := os.Getenv("RENTAL_TEST_DB_URL")
+	if dsn == "" {
+		t.Skip("isolated PostgreSQL DSN not supplied")
+	}
+	regressions(t, dsn)
+}
