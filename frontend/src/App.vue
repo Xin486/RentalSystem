@@ -1,24 +1,18 @@
 <template>
   <div class="app-wrapper">
-    <div class="dynamic-bg">
-      <div class="orb orb-1"></div>
-      <div class="orb orb-2"></div>
-      <div class="orb orb-3"></div>
-    </div>
-
-    <nav class="top-nav glass-panel">
+    <header class="top-nav glass-panel">
       <div class="logo">
-        <span class="logo-icon">💠</span> {{ globalSettings.platform_name }}
+        <svg class="brand-mark" aria-hidden="true" viewBox="0 0 32 32"><path d="M16 3 28 10v12l-12 7L4 22V10zM4 10l12 7 12-7M16 17v12M10 7l12 7v5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>{{ globalSettings.platform_name }}</span>
       </div>
       <div class="nav-links" v-if="currentUser">
         <span class="user-welcome">
-          <span class="avatar">👤</span> 
+          <span class="avatar" aria-hidden="true">{{ currentUser.username.slice(0, 1).toUpperCase() }}</span>
           {{ currentUser.username }} 
           <span class="role-tag">{{ currentUser.role === 'admin' ? '管理员' : '普通用户' }}</span>
         </span>
         <button class="logout-btn-top" @click="logout">退出登录</button>
       </div>
-    </nav>
+    </header>
     <div v-if="(error || notice) && !showModal && !showServerAdminModal" :class="['message', { 'message-error': error }]" :role="error ? 'alert' : 'status'">{{ error || notice }}</div>
 
     <div v-if="!currentUser" class="auth-wrapper content-layer">
@@ -29,10 +23,10 @@
         </div>
         
         <div class="form-group">
-          <label>账号</label><input v-model="authForm.username" placeholder="请输入用户名" class="flat-input glass-input" />
+          <label for="auth-user">账号</label><input id="auth-user" autocomplete="username" v-model="authForm.username" placeholder="请输入用户名" class="flat-input glass-input" />
         </div>
         <div class="form-group">
-          <label>密码</label><input type="password" v-model="authForm.password" placeholder="请输入密码" class="flat-input glass-input" @keyup.enter="handleAuth" />
+          <label for="auth-password">密码</label><input id="auth-password" :autocomplete="isLoginMode ? 'current-password' : 'new-password'" type="password" v-model="authForm.password" placeholder="请输入密码" class="flat-input glass-input" @keyup.enter="handleAuth" />
         </div>
         
         <button class="submit-btn full-width" @click="handleAuth">{{ isLoginMode ? '登 录' : '立 即 注 册' }}</button>
@@ -41,40 +35,55 @@
     </div>
 
     <div v-if="currentUser && currentUser.role === 'user'" class="client-view content-layer">
-      <div class="client-tabs">
-        <button :class="['tab-btn', { active: clientTab === 'portal' }]" @click="clientTab = 'portal'">🏛️ 门户首页</button>
-        <button :class="['tab-btn', { active: clientTab === 'market' }]" @click="clientTab = 'market'; fetchServers()">🛒 租赁大厅</button>
-        <button :class="['tab-btn', { active: clientTab === 'my_apps' }]" @click="loadMyApps(); clientTab = 'my_apps'">📄 我的节点记录</button>
-      </div>
+      <nav class="client-tabs" aria-label="客户导航">
+        <button :class="['tab-btn', { active: clientTab === 'portal' }]" :aria-current="clientTab === 'portal' ? 'page' : undefined" @click="clientTab = 'portal'">门户首页</button>
+        <button :class="['tab-btn', { active: clientTab === 'market' }]" :aria-current="clientTab === 'market' ? 'page' : undefined" @click="clientTab = 'market'; fetchServers()">租赁大厅</button>
+        <button :class="['tab-btn', { active: clientTab === 'my_apps' }]" :aria-current="clientTab === 'my_apps' ? 'page' : undefined" @click="loadMyApps(); clientTab = 'my_apps'">我的节点记录</button>
+      </nav>
 
       <div v-if="clientTab === 'portal'" class="portal-container fade-in">
-        <div class="portal-hero glass-card">
-          <h1>{{ globalSettings.platform_name }}</h1>
-          <p class="hero-subtitle">全方位的高性能计算与大规模深度学习集群算力租赁调度管理中心</p>
-          <button class="portal-cta-btn" @click="clientTab = 'market'; fetchServers()">立即进入租赁大厅 ➔</button>
-        </div>
+        <section class="portal-hero">
+          <div class="portal-copy">
+            <p class="market-eyebrow">COMPUTE / WORKSPACE</p>
+            <h1>为下一项任务<br>找到合适的算力</h1>
+            <p class="hero-subtitle">查看 GPU 与 CPU 节点的配置、库存和月租。选好机型后提交申请，在同一个工作台跟进交付与续租。</p>
+            <button class="portal-cta-btn" @click="clientTab = 'market'; fetchServers()">立即进入租赁大厅</button>
+          </div>
+          <div class="portal-art" aria-hidden="true">
+            <span>COMPUTE NODE</span>
+            <svg viewBox="0 0 300 200" fill="none">
+              <g stroke="currentColor" stroke-width="1.4">
+                <path d="M66 86 154 36l88 50-88 52zM66 86v26l88 52 88-52V86M154 138v26M66 126v14l88 52 88-52v-14M154 176v16" />
+                <path d="m105 86 49-28 49 28-49 28zM121 86l33-19 33 19-33 19zM114 80l-17-10m27 4-17-10m27 3-17-10m54 9 17-10m-7 16 17-10m-7 16 17-10m-32 24 17 10m-27-4 17 10m-27-4 17 10m-56-10-17 10m7-16-17 10m7-16-17 10" />
+                <path d="m80 107 11 7m7 4 11 7m7 4 11 7" stroke-width="3"/>
+              </g>
+              <path d="m137 86 17-10 17 10-17 10z" fill="currentColor"/>
+            </svg>
+            <span>GPU / CPU</span>
+          </div>
+        </section>
 
         <div class="portal-sections-grid">
           <div class="portal-info-card glass-card">
-            <h3 class="card-inner-title"><span class="emoji-icon">🏢</span> 公司介绍</h3>
+            <h3 class="card-inner-title">公司介绍</h3>
             <p class="multiline-text">{{ globalSettings.company_intro || '在租赁大厅查看各机型规格、库存与月付参考价。' }}</p>
           </div>
           <div class="portal-info-card glass-card">
-            <h3 class="card-inner-title"><span class="emoji-icon">⚡</span> 企业与技术优势</h3>
+            <h3 class="card-inner-title">企业与技术优势</h3>
             <p class="multiline-text">{{ globalSettings.enterprise_desc || '提交申请后可在「我的节点记录」跟进审批和交付。' }}</p>
           </div>
         </div>
 
         <div class="portal-contact-banner glass-card">
-          <h3 class="card-inner-title" style="margin-bottom: 12px;"><span class="emoji-icon">📞</span> 联系我们 / 服务通道</h3>
+          <h3 class="card-inner-title" style="margin-bottom: 12px;">联系我们 / 服务通道</h3>
           <p class="multiline-text contact-text">{{ globalSettings.contact_info || '请联系部署本平台的管理员。' }}</p>
         </div>
       </div>
 
       <section v-if="clientTab === 'market'" class="market-shell fade-in">
         <header class="market-hero">
-          <div><div class="market-eyebrow">RESOURCE CATALOG / 01</div><h1>算力租赁市场</h1><p>按任务挑选 GPU 或 CPU 节点，先比较配置与报价，再提交租赁申请。</p></div>
-          <div class="market-kpis"><div><strong>{{ servers.length }}</strong><span>上架机型</span></div><div><strong>{{ availableModels }}</strong><span>当前可交付</span></div></div>
+          <div><p class="market-eyebrow">CATALOG / 算力目录</p><h1>算力租赁市场</h1><p>按月申请 GPU 与 CPU 节点。先看规格和库存，再比较月租。</p></div>
+          <dl class="market-kpis"><div><dt>上架机型</dt><dd>{{ servers.length }}</dd></div><div><dt>可交付机型</dt><dd>{{ availableModels }}</dd></div></dl>
         </header>
         <div class="market-layout">
           <aside class="market-filter" aria-label="筛选节点">
@@ -90,18 +99,37 @@
             <div class="market-result-head"><h2>可租机型 <span aria-live="polite">{{ filteredServers.length }} 项结果</span></h2>
               <label>排序 <select aria-label="排序" v-model="catalog.sort"><option value="recommended">可交付优先</option><option value="price_asc">月价从低到高</option><option value="price_desc">月价从高到低</option><option value="vram">单卡显存从高到低</option></select></label>
             </div>
-            <article v-for="server in filteredServers" :key="server.id" class="market-card">
-              <div class="market-card-heading">
-                <div><div class="machine-tags"><span>{{ server.gpu?.trim() ? 'GPU 节点' : 'CPU 节点' }}</span><span>{{ server.region || '机房未标注' }}</span></div><h3>{{ server.name }}</h3><p>{{ gpuLabel(server) }}</p></div>
-                <span :class="['stock-pill', { 'stock-wait': !server.available }]">{{ server.available ? '可交付 ' + server.available + ' 台' : '候补' }}</span>
-              </div>
-              <dl class="machine-specs"><div><dt>单卡显存</dt><dd>{{ vramLabel(server) }}</dd></div><div><dt>CPU</dt><dd>{{ server.cpu }}</dd></div><div><dt>内存</dt><dd>{{ server.memory }}</dd></div><div><dt>存储</dt><dd>{{ server.storage || '待确认' }}</dd></div><div><dt>带宽</dt><dd>{{ server.bandwidth }}</dd></div></dl>
-              <div class="market-card-footer"><div class="market-price"><strong>¥{{ server.price_monthly }}</strong><span> / 台 / 月</span></div><div class="market-actions">
-                <button type="button" :aria-pressed="chosen.includes(server.id)" @click="toggleCompare(server.id)" :disabled="!chosen.includes(server.id) && chosen.length >= 3">{{ chosen.includes(server.id) ? '已加入对比' : '加入对比' }}</button>
-                <button type="button" @click="detail = server">查看配置</button>
-                <button type="button" class="market-primary" @click="openApplyModal(server)">{{ server.available > 0 ? '立即申请资源' : '提交候补申请' }}</button>
-              </div></div>
-            </article>
+            <div class="market-grid">
+              <article v-for="server in filteredServers" :key="server.id" class="market-card">
+                <div class="machine-topline">
+                  <div class="machine-kind">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7zM10 10h4v4h-4zM9 4v3m6-3v3m-6 10v3m6-3v3M4 9h3m-3 6h3m10-6h3m-3 6h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+                    {{ server.gpu?.trim() ? 'GPU 节点' : 'CPU 节点' }}
+                  </div>
+                  <span :class="['stock-pill', { 'stock-wait': !server.available }]">{{ server.available ? '可交付 ' + server.available + ' 台' : '候补' }}</span>
+                </div>
+                <div class="market-card-heading">
+                  <div class="machine-region">{{ server.region || '机房未标注' }}</div>
+                  <h3>{{ server.name }}</h3>
+                  <p>{{ server.gpu?.trim() ? gpuLabel(server) : server.cpu }}</p>
+                </div>
+                <dl class="machine-specs">
+                  <div v-if="server.gpu?.trim()"><dt>单卡显存</dt><dd>{{ vramLabel(server) }}</dd></div>
+                  <div v-if="server.gpu?.trim()"><dt>CPU</dt><dd>{{ server.cpu }}</dd></div>
+                  <div><dt>内存</dt><dd>{{ server.memory }}</dd></div>
+                  <div><dt>存储</dt><dd>{{ server.storage || '待确认' }}</dd></div>
+                  <div><dt>带宽</dt><dd>{{ server.bandwidth }}</dd></div>
+                </dl>
+                <div class="market-card-footer">
+                  <div class="market-price"><strong>¥{{ formatMonthly(server.price_monthly) }}</strong><span> / 台 / 月</span></div>
+                  <div class="market-actions">
+                    <button type="button" :aria-pressed="chosen.includes(server.id)" @click="toggleCompare(server.id)" :disabled="!chosen.includes(server.id) && chosen.length >= 3">{{ chosen.includes(server.id) ? '已加入对比' : '加入对比' }}</button>
+                    <button type="button" @click="detail = server">查看配置</button>
+                    <button type="button" class="market-primary" @click="openApplyModal(server)">{{ server.available > 0 ? '立即申请资源' : '提交候补申请' }}</button>
+                  </div>
+                </div>
+              </article>
+            </div>
             <div v-if="!filteredServers.length" class="market-empty"><strong>没有匹配机型</strong><p>可以调整显存、预算或地区，也可以清空全部条件。</p><button type="button" @click="resetCatalog">清空筛选</button></div>
           </div>
         </div>
@@ -113,14 +141,14 @@
 
         <Teleport to="body">
           <div v-if="detail" class="modal-overlay" @click.self="detail = null"><section class="modal-content glass-card market-dialog" role="dialog" aria-modal="true" aria-label="机型详情" @keydown.esc="detail = null">
-            <header class="market-heading"><h2>{{ detail.name }}</h2><button autofocus type="button" @click="detail = null">关闭</button></header>
+            <header class="market-heading"><h2>{{ detail.name }}</h2><button v-focus type="button" @click="detail = null">关闭</button></header>
             <p>{{ detail.description || '暂无额外说明。提交申请前可向管理员确认机房和系统环境。' }}</p>
             <dl class="market-detail-grid"><div v-for="[label, format] in compareRows" :key="label"><dt>{{ label }}</dt><dd>{{ format(detail) }}</dd></div></dl>
             <p>此处为月租参考价，提交时计算租期总价，审批后才占用库存。</p>
             <button class="market-primary" type="button" @click="openApplyModal(detail); detail = null">申请此机型</button>
           </section></div>
           <div v-if="showComparison" class="modal-overlay" @click.self="showComparison = false"><section class="modal-content glass-card market-dialog compare-dialog" role="dialog" aria-modal="true" aria-label="机型对比" @keydown.esc="showComparison = false">
-            <header class="market-heading"><h2>机型对比</h2><button autofocus type="button" @click="showComparison = false">关闭</button></header>
+            <header class="market-heading"><h2>机型对比</h2><button v-focus type="button" @click="showComparison = false">关闭</button></header>
             <div class="compare-table"><table><thead><tr><th scope="col">规格</th><th v-for="item in chosenServers" :key="item.id" scope="col">{{ item.name }}</th></tr></thead>
               <tbody><tr v-for="[label, format] in compareRows" :key="label"><th scope="row">{{ label }}</th><td v-for="item in chosenServers" :key="item.id">{{ format(item) }}</td></tr></tbody>
             </table></div>
@@ -133,7 +161,7 @@
         <div class="app-list">
           <div v-for="app in myApplications" :key="app.id" class="my-app-card glass-card">
             <div class="app-head">
-              <h3 class="app-title">📦 {{ app.server_name || '已下架的节点' }}</h3>
+              <h3 class="app-title">{{ app.server_name || '已下架的节点' }}</h3>
               <span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span>
             </div>
             <div class="app-details">
@@ -183,14 +211,21 @@
 
     <Teleport to="body">
       <div v-if="showModal" class="modal-overlay">
-        <div class="modal-content glass-card blur-heavy" role="dialog" aria-modal="true">
-          <h3 class="modal-title">节点资源申请</h3><p v-if="error" class="message-error" role="alert">{{ error }}</p>
-          <div class="selected-info"><span class="info-icon">💡</span> 您正在申请：<strong>{{ selectedServer?.name }}</strong></div>
-          <div class="form-group"><label>真实姓名/团队</label><input v-model="form.customer_name" class="flat-input glass-input" /></div>
-          <div class="form-group"><label>联系方式</label><input v-model="form.contact" class="flat-input glass-input" /></div>
-          <div class="form-group"><label>申请时长 (月)</label><input type="number" v-model.number="form.duration_months" min="1" max="36" class="flat-input glass-input" /></div>
-          <div class="form-group"><label>用途说明 (研究方向/环境需求)</label><textarea v-model="form.usage_desc" class="flat-input glass-input"></textarea></div>
-          <p v-if="estimate">预计合计：¥{{ estimate }}，不在线扣款。</p><div class="modal-actions"><button class="cancel-btn" @click="showModal = false; error = ''">取消</button><button class="submit-btn" @click="submitApply" :disabled="busy">提交申请单</button></div>
+        <div class="modal-content glass-card apply-dialog" role="dialog" aria-modal="true" aria-labelledby="apply-title" @keydown.esc="showModal = false; error = ''">
+          <header class="apply-heading"><p class="market-eyebrow">REQUEST / 租赁申请</p><h3 class="modal-title" id="apply-title">节点资源申请</h3></header>
+          <p v-if="error" class="message-error" role="alert">{{ error }}</p>
+          <div class="selected-info"><strong>{{ selectedServer?.name }}</strong><span v-if="selectedServer">¥{{ formatMonthly(selectedServer.price_monthly) }} / 台 / 月</span></div>
+          <div class="apply-fields">
+            <div class="form-group"><label for="apply-name">真实姓名/团队</label><input v-focus id="apply-name" v-model="form.customer_name" autocomplete="name" class="flat-input glass-input" /></div>
+            <div class="form-group"><label for="apply-contact">联系方式</label><input id="apply-contact" v-model="form.contact" class="flat-input glass-input" /></div>
+            <div class="form-group"><label for="apply-months">申请时长 (月)</label><input id="apply-months" type="number" v-model.number="form.duration_months" min="1" max="36" class="flat-input glass-input" /></div>
+            <div class="form-group apply-usage"><label for="apply-usage">用途说明 (研究方向/环境需求)</label><textarea id="apply-usage" v-model="form.usage_desc" rows="3" class="flat-input glass-input"></textarea></div>
+          </div>
+          <div class="apply-summary">
+            <div><span>预计合计</span><strong>{{ estimate ? '¥' + estimate : '待填写租期' }}</strong></div>
+            <p>提交后由管理员审批，不在线扣款。</p>
+          </div>
+          <div class="modal-actions"><button type="button" class="cancel-btn" @click="showModal = false; error = ''">取消</button><button type="button" class="submit-btn" @click="submitApply" :disabled="busy">提交申请单</button></div>
         </div>
       </div>
     </Teleport>
@@ -376,6 +411,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
+const vFocus = { mounted: element => element.focus({ preventScroll: true }) }
 const currentUser = ref(null)
 const isLoginMode = ref(true)
 const authForm = ref({ username: '', password: '' })
@@ -398,6 +434,9 @@ const ownRenewalPages = ref({})
 const renewalQueue = ref([])
 const renewalStatusFilter = ref('Pending')
 const renewalPage = ref(0)
+const monthlyFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 })
+const monthlyWithCents = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const formatMonthly = value => (Number.isInteger(Number(value)) ? monthlyFormatter : monthlyWithCents).format(value)
 const money = cents => (cents / 100).toFixed(2)
 const showServerAdminModal = ref(false)
 const isEditingServer = ref(false)
@@ -707,23 +746,6 @@ onMounted(() => run(async () => {
 .flex-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;}
 .content-layer { position: relative; z-index: 10; }
 
-/* ================= 柔和留白流体背景 ================= */
-.dynamic-bg { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; overflow: hidden; z-index: 0; background: #f8fafc; }
-.orb { position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.5; animation: float 15s infinite ease-in-out alternate; }
-.orb-1 { width: 50vw; height: 50vw; background: rgba(129, 140, 248, 0.4); top: -10%; left: -5%; }
-.orb-2 { width: 60vw; height: 60vw; background: rgba(192, 38, 211, 0.25); bottom: -15%; right: -10%; animation-delay: -3s;}
-.orb-3 { width: 40vw; height: 40vw; background: rgba(59, 130, 246, 0.35); top: 35%; left: 35%; animation-delay: -7s;}
-
-@keyframes float { 0% { transform: translate(0, 0) scale(1); } 100% { transform: translate(3%, 5%) scale(1.1); } }
-
-/* ================= 高级毛玻璃体系 ================= */
-.glass-panel { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border-bottom: 1px solid rgba(255, 255, 255, 0.5); box-shadow: 0 4px 30px rgba(0, 0, 0, 0.03); }
-.glass-panel-bottom { background: rgba(255, 255, 255, 0.6); backdrop-filter: blur(20px); border-top: 1px solid rgba(255, 255, 255, 0.4); margin-top: auto;}
-.glass-card { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.8); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.04); }
-.glass-input { background: rgba(255, 255, 255, 0.6) !important; border: 1px solid rgba(255, 255, 255, 0.8) !important; }
-.glass-input:focus { background: rgba(255, 255, 255, 0.95) !important; border-color: #4f46e5 !important;}
-.blur-heavy { background: #ffffff; /* 兜底纯白防止部分浏览器失效 */ background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(30px); }
-
 /* ================= 顶部导航 ================= */
 .top-nav { display: flex; justify-content: space-between; padding: 0 40px; height: 64px; align-items: center; position: sticky; top: 0; z-index: 100;}
 .logo { font-size: 20px; font-weight: 800; color: #111827; display: flex; align-items: center; gap: 8px; letter-spacing: 0.5px;}
@@ -874,91 +896,6 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .lease-tag { display: inline-block; margin-left: 4px; padding: 2px 7px; border-radius: 8px; background: #e0e7ff; color: #3730a3; white-space: nowrap; }
 .lease-tag.due_soon { background: #fef3c7; color: #92400e; }
 .lease-tag.expired { background: #fee2e2; color: #991b1b; }
-.market-shell { --market-ink:#10203b; --market-muted:#51627e; --market-line:#dce5f1; --market-accent:#2846c7; max-width:1240px; margin:0 auto; color:var(--market-ink); }
-.market-hero { margin:8px 0 24px; padding:30px 36px; display:flex; align-items:center; justify-content:space-between; gap:24px; border-radius:20px; background:linear-gradient(115deg,#112044,#233c8d 72%,#3457c7); color:white; box-shadow:0 14px 40px #18348025; }
-.market-eyebrow { font-size:11px; font-weight:700; letter-spacing:.22em; color:#bdccff; }
-.market-hero h1 { font-size:clamp(26px,4vw,39px); margin:8px 0 5px; letter-spacing:.02em; }
-.market-hero p { color:#e4ebff; margin:8px 0 0; font-size:15px; }
-.market-kpis { display:flex; gap:10px; flex-shrink:0; }
-.market-kpis div { min-width:88px; padding:11px 16px; text-align:center; border-radius:12px; border:1px solid #8eaafa5c; background:#ffffff12; }
-.market-kpis strong,.market-kpis span { display:block; }
-.market-kpis strong { font-size:27px; }
-.market-kpis span { font-size:12px; color:#e0e8ff; margin-top:4px; }
-.market-layout { display:grid; grid-template-columns:244px minmax(0,1fr); gap:20px; align-items:start; }
-.market-filter { position:sticky; top:88px; border:1px solid var(--market-line); border-radius:16px; background:#f9fbff; padding:18px; }
-.market-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.market-heading h2,.market-result-head h2 { font-size:18px; margin:0; color:#142648; }
-.market-filter label { display:grid; gap:6px; margin-top:14px; font-weight:600; font-size:13px; }
-.market-filter input:not([type=checkbox]),.market-filter select,.market-result-head select { box-sizing:border-box; width:100%; min-width:0; height:38px; border:1px solid #cad8ed; border-radius:8px; background:white; padding:0 9px; color:#22334e; font:inherit; }
-.market-filter label.market-checkbox { display:flex; align-items:center; gap:8px; }
-.market-filter label.market-checkbox input { accent-color:var(--market-accent); }
-.market-result-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 12px; }
-.market-result-head label { display:flex; align-items:center; gap:8px; font-size:13px; white-space:nowrap; }
-.market-result-head h2 span { font-size:12px; font-weight:500; color:var(--market-muted); padding-left:7px; white-space:nowrap; }
-.market-card { background:#fff; border:1px solid var(--market-line); border-radius:16px; padding:18px 20px; margin-bottom:13px; box-shadow:0 5px 18px #1f3b6210; }
-.market-card-heading,.market-card-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.market-card-heading h3 { margin:7px 0 3px; font-size:20px; overflow-wrap:anywhere; }
-.market-card-heading p { color:#334e78; margin:0; font-size:13px; overflow-wrap:anywhere; }
-.machine-tags { display:flex; flex-wrap:wrap; gap:6px; }
-.machine-tags span { padding:3px 7px; border-radius:6px; color:#25467a; background:#eaf1fd; font-size:11px; overflow-wrap:anywhere; }
-.stock-pill { flex-shrink:0; align-self:flex-start; padding:6px 10px; border-radius:80px; background:#e5f7ef; color:#176449; font-size:12px; font-weight:700; white-space:nowrap; }
-.stock-pill.stock-wait { background:#ffedd5; color:#92400e; }
-.machine-specs,.market-detail-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:15px 0; }
-.machine-specs div,.market-detail-grid div { background:#f3f7fd; padding:8px 9px; border-radius:8px; }
-.machine-specs dt,.market-detail-grid dt { color:#526689; font-size:11px; margin-bottom:4px; }
-.machine-specs dd,.market-detail-grid dd { margin:0; font-size:13px; font-weight:650; overflow-wrap:anywhere; }
-.market-card-footer { padding-top:12px; border-top:1px solid #edf1f7; }
-.market-price { white-space:nowrap; }
-.market-price strong { color:#1c3281; font-size:22px; }
-.market-price span { color:#5b6c86; font-size:12px; }
-.market-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; }
-.market-shell button,.market-dialog button { border:1px solid #c9d7f0; border-radius:8px; background:#fff; color:#223f85; padding:8px 10px; font-weight:650; cursor:pointer; }
-.market-shell button:hover:not(:disabled),.market-dialog button:hover:not(:disabled) { border-color:#355bcb; }
-.market-shell button[aria-pressed=true] { background:#e7efff; color:#18379a; }
-.market-shell button.market-primary,.market-dialog button.market-primary { background:#2846c7; color:#fff; border-color:#2846c7; }
-.market-shell button:focus-visible,.market-shell input:focus-visible,.market-shell select:focus-visible,.market-dialog button:focus-visible { outline:2px solid #436aff; outline-offset:2px; }
-.market-empty { border:1px dashed #b5c5e0; border-radius:14px; background:#f8fbff; color:#344a70; padding:28px; text-align:center; }
-.compare-tray { position:sticky; bottom:10px; display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:16px; z-index:15; padding:12px 14px; border-radius:12px; border:1px solid #bacbf0; background:#f7faff; box-shadow:0 8px 22px #142b6140; }
-.compare-tray>div { display:flex; align-items:center; flex:1; flex-wrap:wrap; gap:6px; min-width:0; }
-.compare-chip { padding:4px 5px 4px 8px; background:#e5edfe; color:#183477; border-radius:6px; font-size:12px; overflow-wrap:anywhere; }
-.compare-chip button { padding:0 4px; }
-.market-dialog { background:#fff; color:#152547; width:min(580px,calc(100vw - 36px)); box-sizing:border-box; overflow-wrap:anywhere; }
-.market-dialog p { color:#405575; }
-.market-detail-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
-.compare-dialog { width:min(780px,calc(100vw - 36px)); }
-.compare-table { overflow:auto; margin-top:12px; }
-.compare-table table { border-collapse:collapse; width:100%; min-width:295px; font-size:13px; }
-.compare-table th,.compare-table td { padding:9px 8px; border-bottom:1px solid #e0e8f4; text-align:left; }
-.compare-table thead th { background:#edf3ff; color:#183787; }
-.my-apps-container .tools-row label { white-space:nowrap; }
-.my-apps-container .app-details { display:flex; flex-wrap:wrap; gap:6px 15px; }
-@media (max-width:880px) {
- .market-layout { grid-template-columns:190px minmax(0,1fr); gap:12px; }
- .market-filter { padding:12px; }
- .machine-specs { grid-template-columns:repeat(3,minmax(0,1fr)); }
- .market-card-footer { align-items:flex-start; flex-direction:column; }
- .market-actions { justify-content:flex-start; }
-}
-@media (max-width:650px) {
- .market-hero { display:block; padding:18px; margin-bottom:14px; }
- .market-kpis { margin-top:12px; }
- .market-kpis div { min-width:70px; padding:6px 8px; }
- .market-kpis strong { font-size:21px; }
- .market-layout { display:block; }
- .market-filter { position:static; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; margin-bottom:14px; }
- .market-filter .market-heading { grid-column:1/-1; }
- .market-filter label { margin-top:0; }
- .market-card { padding:13px; }
- .market-card-heading h3 { font-size:16px; }
- .market-actions button { font-size:12px; }
- .market-detail-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-}
-.renew-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:9px 0; }
-.renew-panel { margin-top:12px; background:#f5f7fd; padding:12px; border:1px solid #dce5f1; border-radius:10px; }
-.renew-panel h4 { margin:0 0 8px; }
-.renew-panel label { display:grid; gap:4px; margin:8px 0; font-weight:600; }
-.renew-panel input,.renew-panel textarea { max-width:100%; box-sizing:border-box; border:1px solid #bfcee8; border-radius:7px; background:white; padding:7px 9px; font:inherit; }
-.renew-panel input { max-width:100px; }
-.renew-panel p,.renew-history { margin:6px 0; font-size:13px; }
-.renew-history li { padding:4px 0; overflow-wrap:anywhere; }
 </style>
+
+<style scoped src="./console.css"></style>
