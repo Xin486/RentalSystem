@@ -173,9 +173,8 @@
             <p v-if="app.expires_at" class="lease-line">到期：{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></p>
             <div class="renew-actions" v-if="app.status === 'Approved' || app.renewal_count">
               <button v-if="app.expires_at && app.renewal_price_cents && !app.pending_renewal_id" class="cancel-btn" @click="openRenewal(app)" :disabled="busy">申请续租</button>
-              <button v-if="app.renewal_count" class="cancel-btn" @click="toggleRenewalHistory(app.id)" :disabled="busy">续租记录</button>
               <span v-if="app.pending_renewal_id" class="lease-tag due_soon">续租待审批</span>
-              <button v-if="app.pending_renewal_id" class="cancel-btn" @click="withdrawRenewal(app.id, app.pending_renewal_id)" :disabled="busy">撤回续租</button>
+              <button v-if="app.pending_renewal_id" class="cancel-btn" @click="withdrawRenewal(app.pending_renewal_id)" :disabled="busy">撤回续租</button>
             </div>
             <div v-if="renewalFor?.id === app.id" class="renew-panel">
               <h4>申请续租</h4>
@@ -186,17 +185,7 @@
               <p>未到期从原到期日顺延；已到期从批准日重新起算。不在线扣款。</p>
               <div class="renew-actions"><button class="submit-btn" @click="submitRenewal" :disabled="!renewMonthsValid || busy">提交续租</button><button class="cancel-btn" @click="renewalFor = null">取消</button></div>
             </div>
-            <div v-if="ownRenewals[app.id]" class="renew-panel">
-              <h4>续租记录</h4>
-              <ul class="renew-history">
-                <li v-for="entry in ownRenewals[app.id]" :key="entry.id">
-                  <strong>#{{ entry.id }} · {{ labels[entry.status] }}</strong> · {{ entry.months }} 个月 · ¥{{ entry.quoted_total }}
-                  <span v-if="entry.new_expires_at"> · 新到期 {{ formatExpiry(entry.new_expires_at) }}</span>
-                  <span v-if="entry.reason"> · {{ entry.reason }}</span>
-                </li>
-              </ul>
-              <div class="renew-actions"><button class="cancel-btn" @click="loadRenewalHistory(app.id, -1)" :disabled="!(ownRenewalPages[app.id] > 0) || busy">上页</button><button class="cancel-btn" @click="loadRenewalHistory(app.id, 1)" :disabled="ownRenewals[app.id].length < pageSize || busy">下页</button></div>
-            </div>
+            <button class="cancel-btn timeline-link" @click="openTimeline(app.id, app.server_name)">查看工单时间线</button>
             <p v-if="app.reason">拒绝原因：{{ app.reason }}</p>
             <button v-if="app.status === 'Pending'" class="cancel-btn" @click="cancelApp(app.id)" :disabled="busy">撤回申请</button>
             <div v-if="app.status === 'Approved' && app.assigned_info" class="success-info glass-input">
@@ -288,8 +277,7 @@
                       <span v-if="app.reason">{{ app.reason }}</span>
                       <button v-if="app.status === 'Approved'" class="btn-reject" :disabled="busy" @click="completeApp(app.id)">确认回收并结单</button>
                     </div>
-                    <button class="btn-edit" @click="showHistory(app)">查看流转记录</button>
-                    <ul v-if="app.history"><li v-for="h in app.history" :key="h.id">{{ labels[h.from_status] }} → {{ labels[h.to_status] }} · {{ h.actor }} · {{ new Date(h.created_at).toLocaleString() }}</li><li v-if="!app.history.length">尚未处理</li></ul>
+                    <button class="btn-edit" @click="openTimeline(app.id, app.server_name)">查看工单时间线</button>
                   </td>
                 </tr>
                 <tr v-if="!allApplications.length"><td colspan="5">暂无工单</td></tr>
@@ -315,7 +303,8 @@
                     <button class="btn-pass" :disabled="busy" @click="approveRenewal(entry.id)">批准续租</button>
                     <button class="btn-reject" :disabled="busy" @click="rejectRenewal(entry.id)">拒绝续租</button>
                   </div>
-                  <span v-else>{{ entry.status === 'Approved' ? '已批准' : labels[entry.status] }}<span v-if="entry.decided_by_username"> · {{ entry.decided_by_username }}</span><span v-if="entry.reason"> · {{ entry.reason }}</span></span></td>
+                  <span v-else>{{ entry.status === 'Approved' ? '已批准' : labels[entry.status] }}<span v-if="entry.decided_by_username"> · {{ entry.decided_by_username }}</span><span v-if="entry.reason"> · {{ entry.reason }}</span></span>
+                  <div><button class="btn-edit" @click="openTimeline(entry.application_id, entry.server_name)">查看工单时间线</button></div></td>
                 </tr>
                 <tr v-if="!renewalQueue.length"><td colspan="4">暂无续租申请</td></tr>
               </tbody>
@@ -401,6 +390,12 @@
       </div>
     </Teleport>
 
+    <Teleport to="body">
+      <OrderTimeline v-if="timeline" :order="timeline" :events="timeline.events" :page="timeline.page"
+        :loading="timeline.loading" :error="timeline.error" :more="timeline.more"
+        @close="timeline = null" @page="loadTimelinePage" />
+    </Teleport>
+
     <footer class="app-footer glass-panel-bottom" v-if="globalSettings.copyright">
       {{ globalSettings.copyright }}
     </footer>
@@ -409,6 +404,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import OrderTimeline from './OrderTimeline.vue'
 import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
 const vFocus = { mounted: element => element.focus({ preventScroll: true }) }
@@ -429,8 +425,8 @@ const approvalDrafts = ref({})
 const renewalFor = ref(null)
 const renewalDraft = ref({ months: 1, note: '' })
 const renewMonthsValid = computed(() => Number.isInteger(renewalDraft.value.months) && renewalDraft.value.months >= 1 && renewalDraft.value.months <= 12)
-const ownRenewals = ref({})
-const ownRenewalPages = ref({})
+const timeline = ref(null)
+const timelinePageSize = 20
 const renewalQueue = ref([])
 const renewalStatusFilter = ref('Pending')
 const renewalPage = ref(0)
@@ -492,7 +488,7 @@ const clearSession = () => {
   myApplications.value = []
   allApplications.value = []
   approvalDrafts.value = {}
-  renewalFor.value = null; ownRenewals.value = {}; ownRenewalPages.value = {}; renewalQueue.value = []; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
+  renewalFor.value = null; timeline.value = null; renewalQueue.value = []; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
   notice.value = ''
   error.value = ''
   authForm.value = { username: '', password: '' }
@@ -622,10 +618,30 @@ const rejectApp = (id) => {
 const completeApp = (id) => {
   if (confirm('请先确认实际资源已回收。结单后库存会释放，交付说明会清除。')) decide(id, { status: 'Completed' })
 }
-const showHistory = (entry) => run(async () => {
-  const history = await api('/admin/applications/' + entry.id + '/history')
-  entry.history = history
-})
+const loadTimelinePage = async (page) => {
+  const state = timeline.value
+  if (!state || state.loading || !Number.isInteger(page) || page < 0) return
+  state.loading = true
+  state.error = ''
+  state.page = page
+  try {
+    const q = new URLSearchParams({ limit: timelinePageSize, offset: page * timelinePageSize })
+    const data = await api('/' + state.scope + '/applications/' + state.id + '/timeline?' + q)
+    if (timeline.value !== state) return
+    state.events = data.events
+    state.more = data.has_more
+  } catch (e) {
+    if (timeline.value !== state) return
+    state.error = e instanceof TypeError ? '无法连接服务，请稍后再试。' : e.message
+  } finally {
+    if (timeline.value === state) state.loading = false
+  }
+}
+const openTimeline = (id, name) => {
+  const scope = currentUser.value?.role === 'admin' ? 'admin' : 'me'
+  timeline.value = { id, name, scope, events: [], page: 0, loading: false, error: '', more: false }
+  loadTimelinePage(0)
+}
 const openServerModal = (server) => {
   isEditingServer.value = Boolean(server)
   editingServerId.value = server?.id
@@ -648,15 +664,6 @@ const toggleServer = (server) => {
   })
 }
 const openRenewal = app => { renewalFor.value = app; renewalDraft.value = { months: 1, note: '' } }
-const getRenewalHistory = async (id, page = 0) => {
-  ownRenewals.value[id] = await api('/me/applications/' + id + '/renewals?limit=' + pageSize + '&offset=' + page * pageSize)
-  ownRenewalPages.value[id] = page
-}
-const toggleRenewalHistory = id => {
-  if (ownRenewals.value[id]) { delete ownRenewals.value[id]; delete ownRenewalPages.value[id] }
-  else run(() => getRenewalHistory(id))
-}
-const loadRenewalHistory = (id, direction) => run(() => getRenewalHistory(id, Math.max(0, ownRenewalPages.value[id] + direction)))
 const submitRenewal = () => run(async () => {
   const entry = renewalFor.value
   if (!entry || !renewMonthsValid.value) return
@@ -671,15 +678,13 @@ const submitRenewal = () => run(async () => {
   }
   renewalFor.value = null
   await fetchMyData(myPage.value)
-  await getRenewalHistory(entry.id)
   notice.value = '续租申请已提交，等待管理员审批。'
 })
-const withdrawRenewal = (application, renewal) => {
+const withdrawRenewal = renewal => {
   if (!confirm('撤回这笔续租申请？原订单仍有效。')) return
   run(async () => {
     await api('/me/renewals/' + renewal + '/cancel', { method:'POST' })
     await fetchMyData(myPage.value)
-    await getRenewalHistory(application)
     notice.value = '续租已撤回，原租期不变。'
   })
 }

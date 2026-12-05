@@ -1,0 +1,69 @@
+<script setup>
+import { onMounted, ref } from 'vue'
+
+defineProps({ order: { type: Object, required: true }, events: Array, page: Number, loading: Boolean, error: String, more: Boolean })
+const emit = defineEmits(['close', 'page'])
+const dialog = ref(null)
+onMounted(() => dialog.value.showModal())
+
+const orderLabels = { Approved: '申请已批准 · 节点交付', Rejected: '申请已拒绝', Cancelled: '申请已撤回', Completed: '已回收并结单' }
+const renewalLabels = { Approved: '续租已批准', Rejected: '续租已拒绝', Cancelled: '续租已撤回' }
+const title = event => event.kind === 'order_submitted' ? '提交租赁申请'
+  : event.kind === 'renewal_requested' ? '提交续租申请'
+  : (event.kind === 'renewal_decision' ? renewalLabels : orderLabels)[event.status] || '状态已更新'
+const stamp = value => {
+  const date = new Date(value)
+  return value && !Number.isNaN(+date) ? date.toLocaleString('zh-CN', { hour12: false }) : '时间未记录'
+}
+</script>
+
+<template>
+  <dialog ref="dialog" class="timeline" aria-labelledby="timeline-title" @close="emit('close')">
+    <header class="timeline-heading">
+      <div><p>工单 #{{ order.id }} · {{ order.name || '算力节点' }}</p><h2 id="timeline-title">工单时间线</h2></div>
+      <button type="button" autofocus @click="dialog.close()">关闭</button>
+    </header>
+    <p v-if="loading" class="timeline-state" role="status">正在读取记录…</p>
+    <div v-else-if="error" class="timeline-state">
+      <p role="alert">{{ error }}</p><button type="button" @click="emit('page', page)">重试</button>
+    </div>
+    <p v-else-if="!events.length" class="timeline-state">这一页没有记录。</p>
+    <ol v-else class="timeline-list" aria-label="工单事件（最新在前）">
+      <li v-for="event in events" :key="event.kind + ':' + event.source_id + ':' + event.status">
+        <div class="timeline-row"><strong>{{ title(event) }}</strong><time :datetime="event.at">{{ stamp(event.at) }}</time></div>
+        <p v-if="event.kind.startsWith('renewal_')">续租 #{{ event.source_id }}<span v-if="event.quoted_total"> · {{ event.months }} 个月 · 锁定报价 ¥{{ event.quoted_total }}</span></p>
+        <p v-if="event.new_expires_at">新到期：{{ stamp(event.new_expires_at) }}</p>
+        <p v-if="event.reason">原因：{{ event.reason }}</p>
+        <p v-if="event.actor">处理人：{{ event.actor }}</p>
+      </li>
+    </ol>
+    <footer v-if="page || more" class="timeline-footer">
+      <button type="button" :disabled="loading || !page" @click="emit('page', page - 1)">上一页</button>
+      <span>第 {{ page + 1 }} 页</span>
+      <button type="button" :disabled="loading || !more" @click="emit('page', page + 1)">下一页</button>
+    </footer>
+  </dialog>
+</template>
+
+<style scoped>
+.timeline { color:#172236; background:#fff; width:min(100% - 28px, 600px); max-height:86dvh; box-sizing:border-box; padding:clamp(16px,4vw,26px); border:1px solid #dce2eb; border-radius:14px; box-shadow:0 16px 52px #0b14204b; font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; overflow-wrap:anywhere; }
+.timeline::backdrop { background:#15233a88; }
+.timeline-heading,.timeline-row,.timeline-footer { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; }
+.timeline-heading { align-items:center; }
+.timeline-heading p { margin:0 0 4px; font-size:13px; color:#53617a; }
+.timeline-heading h2 { margin:0; font-size:24px; }
+.timeline button { font:inherit; font-size:13px; font-weight:650; color:#244477; background:#fff; border:1px solid #cbd7e8; border-radius:7px; padding:8px 12px; cursor:pointer; }
+.timeline button:hover:enabled { background:#edf2ff; }
+.timeline button:focus-visible { outline:2px solid #3768dc; outline-offset:2px; }
+.timeline button:disabled { opacity:.55; cursor:not-allowed; }
+.timeline-list { list-style:none; padding:0 0 0 11px; margin:20px 0 2px; }
+.timeline-list li { position:relative; border-left:2px solid #dce5f5; padding:0 0 17px 15px; }
+.timeline-list li:last-child { padding-bottom:2px; }
+.timeline-list li::before { content:""; position:absolute; top:5px; left:-6px; width:10px; height:10px; border-radius:50%; background:#355dba; }
+.timeline-list p,.timeline-row time,.timeline-footer span { color:#53617a; font-size:13px; }
+.timeline-list p { margin:4px 0 0; white-space:pre-wrap; }
+.timeline-row strong { font-size:15px; }
+.timeline-footer { justify-content:flex-end; margin-top:16px; }
+.timeline-state { color:#53617a; margin-top:18px; }
+.timeline-state [role="alert"] { color:#991b1b; }
+</style>

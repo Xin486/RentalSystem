@@ -273,6 +273,7 @@ func NewAPI(s *Store, reportURL, secret string) http.Handler {
 	a.authRoutes(m)
 	a.catalogRoutes(m)
 	a.orderRoutes(m)
+	a.timelineRoutes(m)
 	a.renewalRoutes(m)
 	a.reportRoutes(m)
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(404, "接口不存在") })
