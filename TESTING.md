@@ -43,3 +43,9 @@ tests/postgres-browser.sh
 
 - 临时 SQLite 与 PostgreSQL：验证工单归属、未登录与管理权限、申请/交付/拒绝、续租三种处理结果、结单、分页、同秒事件排序，以及缺少旧审计记录时的日期回退。确认不显示交付说明、联系方式和续租备注，客户看不到处理账号。
 - Chromium 连真实临时 PostgreSQL：验证管理员与客户视图、手机工单弹窗、续租生效和结单后历史保留。原有选机、申请、库存回收与 CSV 流程回归通过。
+
+### A4 报价单验收
+
+Chromium 与隔离 PostgreSQL 验证：管理端改目录月价后，客户与管理员看到的原报价仍为锁定月租 ¥3,200.50、两个月合计 ¥6,401.00。另一个客户页面不出现该报价；点击打印没有发出请求，工单维持已结单。390 px 宽页面无溢出。
+
+设置 `RENTAL_PREVIEW_DIR` 运行 `tests/postgres-browser.sh`，会生成测试用 `RentalSystem-A4-Quote.pdf`。用 `pdfinfo` 确认单页 A4（约 595 × 842 pt），用 `pdftotext` 检查中文标题和锁定总价；不打印操作按钮、导航或联系方式。

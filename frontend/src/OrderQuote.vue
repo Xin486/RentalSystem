@@ -1,0 +1,96 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+
+const props = defineProps({ order: { type: Object, required: true } })
+const emit = defineEmits(['close'])
+const dialog = ref(null)
+const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', currencyDisplay: 'narrowSymbol' })
+const dateFormatter = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long' })
+const date = computed(() => {
+  const recorded = new Date(props.order.created_at)
+  return props.order.created_at && Number.isFinite(+recorded) ? dateFormatter.format(recorded) : '未记录'
+})
+const money = value => currency.format(value).replace('￥', '¥')
+let pageStyle
+onMounted(() => {
+  // A named page on a top-layer dialog is ignored by some print engines.
+  // Set the unnamed page while this preview is open and remove it on close.
+  pageStyle = document.createElement('style')
+  pageStyle.textContent = '@page { size: A4 portrait; margin: 16mm; }'
+  document.head.append(pageStyle)
+  dialog.value.showModal()
+  document.body.classList.add('rental-quote-open')
+})
+onBeforeUnmount(() => {
+  pageStyle?.remove()
+  document.body.classList.remove('rental-quote-open')
+})
+const printQuote = () => window.print()
+</script>
+
+<template>
+  <dialog ref="dialog" class="quote-dialog" aria-labelledby="quote-title" @close="emit('close')">
+    <div class="quote-actions" aria-label="报价单操作">
+      <span>打印时可选择「另存为 PDF」</span>
+      <button type="button" autofocus @click="dialog.close()">关闭</button>
+      <button type="button" class="quote-print" @click="printQuote">打印 / 存为 PDF</button>
+    </div>
+    <article class="quote-paper">
+      <header class="quote-heading">
+        <div><p class="quote-kicker">RENTAL SYSTEM / QUOTE</p><h2 id="quote-title">算力租赁报价单</h2></div>
+        <dl><div><dt>工单</dt><dd>#{{ order.id }}</dd></div><div><dt>申请日期</dt><dd>{{ date }}</dd></div></dl>
+      </header>
+      <section class="quote-details" aria-label="租金报价">
+        <p>本单展示申请时锁定的价格，不随租赁大厅调价而变。</p>
+        <dl>
+          <div><dt>申请机型</dt><dd>{{ order.server_name || '未记录' }}</dd></div>
+          <div><dt>整机月租</dt><dd>{{ money(order.price_cents / 100) }} / 台 / 月</dd></div>
+          <div><dt>申请租期</dt><dd>{{ order.duration_months }} 个月</dd></div>
+          <div class="quote-total"><dt>租金合计</dt><dd>{{ money(order.quoted_total) }}</dd></div>
+        </dl>
+      </section>
+      <footer>仅为原申请的租金报价，不包含续租，不代表已付款、已交付或当前可用。</footer>
+    </article>
+  </dialog>
+</template>
+
+<style scoped>
+.quote-dialog { box-sizing:border-box; width:min(740px, calc(100% - 24px)); max-height:88dvh; margin:auto; padding:0; border:1px solid #dce2eb; border-radius:14px; color:#17233a; background:#fff; box-shadow:0 18px 54px #14233d4a; font-family:system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; overflow-wrap:anywhere; }
+.quote-dialog::backdrop { background:#15233a88; }
+.quote-actions { display:flex; justify-content:flex-end; align-items:center; gap:8px; flex-wrap:wrap; padding:12px 16px; background:#f3f6fc; border-bottom:1px solid #dce2eb; }
+.quote-actions span { margin-right:auto; color:#52617a; font-size:13px; }
+.quote-actions button { font:650 13px/1.4 system-ui,sans-serif; cursor:pointer; padding:8px 11px; background:#fff; color:#223e6c; border:1px solid #c7d5e9; border-radius:7px; }
+.quote-actions button:focus-visible { outline:2px solid #3768dc; outline-offset:2px; }
+.quote-actions .quote-print { background:#244bc0; border-color:#244bc0; color:#fff; }
+.quote-paper { padding:clamp(18px, 5vw, 40px); }
+.quote-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px 25px; flex-wrap:wrap; padding-bottom:18px; border-bottom:2px solid #2a487d; }
+.quote-kicker { color:#496394; margin:0; font:650 11px/1.5 ui-monospace,monospace; letter-spacing:.12em; }
+.quote-heading h2 { margin:7px 0 0; font-size:clamp(23px,4vw,35px); }
+.quote-heading dl { color:#33435c; font-size:13px; margin:4px 0 0; }
+.quote-heading dl div { display:flex; gap:10px; justify-content:space-between; margin:0 0 5px; }
+.quote-heading dd,.quote-details dd { margin:0; }
+.quote-details p,.quote-paper footer { font-size:13px; color:#52617a; }
+.quote-details dl { margin:12px 0 18px; }
+.quote-details dl div { display:grid; grid-template-columns:90px minmax(0,1fr); gap:10px; padding:11px 10px; border-bottom:1px solid #dee6f0; }
+.quote-details dt { color:#41516b; }
+.quote-details dd { font-weight:650; }
+.quote-details .quote-total { background:#edf3ff; color:#192e62; font-size:1.12rem; padding-top:14px; padding-bottom:14px; }
+.quote-paper footer { margin-top:23px; line-height:1.6; }
+@media (max-width:450px) { .quote-actions span { flex:1 1 100%; } }
+@media print {
+  .quote-dialog[open] { display:block; position:static; width:auto; height:auto; max-width:none; max-height:none; margin:0; padding:0; overflow:visible; border:0; border-radius:0; box-shadow:none; color:#151c28; }
+  .quote-dialog::backdrop { display:none; }
+  .quote-actions { display:none; }
+  .quote-paper { padding:0; }
+  .quote-heading h2 { font-size:24pt; }
+  .quote-heading, .quote-details dl div, .quote-paper footer { break-inside:avoid; }
+  .quote-details .quote-total { border-bottom:2px solid #2a487d; }
+}
+</style>
+
+<style>
+@media print {
+  body.rental-quote-open { margin:0 !important; padding:0 !important; }
+  body.rental-quote-open > :not(dialog.quote-dialog[open]) { display:none !important; }
+}
+</style>

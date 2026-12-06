@@ -186,6 +186,7 @@
               <div class="renew-actions"><button class="submit-btn" @click="submitRenewal" :disabled="!renewMonthsValid || busy">提交续租</button><button class="cancel-btn" @click="renewalFor = null">取消</button></div>
             </div>
             <button class="cancel-btn timeline-link" @click="openTimeline(app.id, app.server_name)">查看工单时间线</button>
+            <button class="cancel-btn timeline-link" @click="openQuote(app)">查看报价单</button>
             <p v-if="app.reason">拒绝原因：{{ app.reason }}</p>
             <button v-if="app.status === 'Pending'" class="cancel-btn" @click="cancelApp(app.id)" :disabled="busy">撤回申请</button>
             <div v-if="app.status === 'Approved' && app.assigned_info" class="success-info glass-input">
@@ -278,6 +279,7 @@
                       <button v-if="app.status === 'Approved'" class="btn-reject" :disabled="busy" @click="completeApp(app.id)">确认回收并结单</button>
                     </div>
                     <button class="btn-edit" @click="openTimeline(app.id, app.server_name)">查看工单时间线</button>
+                    <button class="btn-edit" @click="openQuote(app)">查看报价单</button>
                   </td>
                 </tr>
                 <tr v-if="!allApplications.length"><td colspan="5">暂无工单</td></tr>
@@ -394,6 +396,7 @@
       <OrderTimeline v-if="timeline" :order="timeline" :events="timeline.events" :page="timeline.page"
         :loading="timeline.loading" :error="timeline.error" :more="timeline.more"
         @close="timeline = null" @page="loadTimelinePage" />
+      <OrderQuote v-if="quoteOrder" :order="quoteOrder" @close="quoteOrder = null" />
     </Teleport>
 
     <footer class="app-footer glass-panel-bottom" v-if="globalSettings.copyright">
@@ -405,6 +408,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import OrderTimeline from './OrderTimeline.vue'
+import OrderQuote from './OrderQuote.vue'
 import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
 const vFocus = { mounted: element => element.focus({ preventScroll: true }) }
@@ -426,6 +430,7 @@ const renewalFor = ref(null)
 const renewalDraft = ref({ months: 1, note: '' })
 const renewMonthsValid = computed(() => Number.isInteger(renewalDraft.value.months) && renewalDraft.value.months >= 1 && renewalDraft.value.months <= 12)
 const timeline = ref(null)
+const quoteOrder = ref(null)
 const timelinePageSize = 20
 const renewalQueue = ref([])
 const renewalStatusFilter = ref('Pending')
@@ -488,7 +493,7 @@ const clearSession = () => {
   myApplications.value = []
   allApplications.value = []
   approvalDrafts.value = {}
-  renewalFor.value = null; timeline.value = null; renewalQueue.value = []; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
+  renewalFor.value = null; timeline.value = null; quoteOrder.value = null; renewalQueue.value = []; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
   notice.value = ''
   error.value = ''
   authForm.value = { username: '', password: '' }
@@ -636,6 +641,10 @@ const loadTimelinePage = async (page) => {
   } finally {
     if (timeline.value === state) state.loading = false
   }
+}
+// Keep only application snapshot fields in the print preview. No catalog or billing request.
+const openQuote = ({ id, server_name, price_cents, duration_months, quoted_total, created_at }) => {
+  quoteOrder.value = { id, server_name, price_cents, duration_months, quoted_total, created_at }
 }
 const openTimeline = (id, name) => {
   const scope = currentUser.value?.role === 'admin' ? 'admin' : 'me'
