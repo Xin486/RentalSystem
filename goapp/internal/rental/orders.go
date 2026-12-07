@@ -60,9 +60,11 @@ func (a *api) listOrders(r *http.Request, user int64) []Bag {
 	rows := q.all(`SELECT a.*,CASE WHEN a.status='Approved' THEN `+effective+` END AS expires_at,
   (SELECT r.id FROM renewals r WHERE r.application_id=a.id AND r.status='Pending') AS pending_renewal_id,
   (SELECT count(*) FROM renewals r WHERE r.application_id=a.id) AS renewal_count,
-  CASE WHEN a.status='Approved' AND s.active=1 THEN s.price_cents END AS renewal_price_cents
-  FROM applications a JOIN servers s ON s.id=a.server_id WHERE `+strings.Join(conds, " AND ")+" ORDER BY a.id DESC LIMIT ? OFFSET ?", args...)
+  CASE WHEN a.status='Approved' AND s.active=1 THEN s.price_cents END AS renewal_price_cents,
+  `+hardwareColumns+`
+  FROM applications a JOIN servers s ON s.id=a.server_id LEFT JOIN application_specs h ON h.application_id=a.id WHERE `+strings.Join(conds, " AND ")+" ORDER BY a.id DESC LIMIT ? OFFSET ?", args...)
 	for _, v := range rows {
+		exposeHardware(v)
 		v["quoted_total"] = money(integer(v["price_cents"]) * integer(v["duration_months"]))
 		v["lease_state"] = nil
 		if v["status"] == "Approved" {
@@ -114,6 +116,7 @@ func (a *api) orderRoutes(m *http.ServeMux) {
 			}
 			n = q.one(`INSERT INTO applications(server_id,user_id,server_name,price_cents,customer_name,contact,usage_desc,duration_months,created_at)
    VALUES(?,?,?,?,?,?,?,?,?) RETURNING id`, d.Server, user.ID, server["name"], server["price_cents"], customer, contact, usage, d.Months, now(a.clock()))["id"]
+			snapshotHardware(q, n, d.Server)
 		})
 		write(w, 201, Bag{"id": n, "message": "申请已提交"})
 	})

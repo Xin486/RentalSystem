@@ -203,6 +203,9 @@ async function main() {
     const gpuRow = p.getByRole('row').filter({hasText:'A100 GPU 训练节点'})
     await gpuRow.getByRole('button',{name:'编辑',exact:true}).click()
     await input('月付价格', '4599.99', modal)
+    await input('GPU 配置', 'NVIDIA H100', modal)
+    await input('单卡显存', '96', modal)
+    await input('机房地区', '苏州', modal)
     await click('保存修改')
     await wait('节点配置已保存。')
     await gpuRow.getByText(/4599\.99/).waitFor()
@@ -211,7 +214,10 @@ async function main() {
     const quote = p.getByRole('dialog', {name:'算力租赁报价单'})
     await quote.getByText('¥3,200.50 / 台 / 月', {exact:true}).waitFor()
     await quote.getByText('¥6,401.00', {exact:true}).waitFor()
-    assert.doesNotMatch(await quote.innerText(),/4599|4,599|押金|首付|demo@example|演示节点 N01/)
+    for (const label of ['2 × NVIDIA A100','80 GB / 卡','2 TB NVMe','南京']) {
+      await quote.getByText(label,{exact:true}).waitFor()
+    }
+    assert.doesNotMatch(await quote.innerText(),/4599|4,599|H100|苏州|押金|首付|demo@example|演示节点 N01/)
     await quote.getByRole('button',{name:'关闭',exact:true}).click()
     await click('退出登录')
     await auth('demo-user', pw, '登 录')
@@ -219,6 +225,7 @@ async function main() {
     await p.setViewportSize({width:390,height:844})
     await click('查看报价单')
     await quote.getByText('¥6,401.00', {exact:true}).waitFor()
+    await quote.getByText('申请时硬件配置',{exact:true}).waitFor()
     assert.ok(await quote.evaluate(e=>e.getBoundingClientRect().width < window.innerWidth), 'mobile quote overflows')
     // Invoke the UI action without opening a native print window; the PDF below uses actual print CSS.
     await p.evaluate(() => { window.print = () => document.body.setAttribute('data-print-invoked','true') })
@@ -246,6 +253,10 @@ async function main() {
     assert.equal(await p.getByRole('button',{name:'查看报价单',exact:true}).count(),0)
     await p.getByRole('button',{name:'站内通知',exact:true}).click()
     await p.getByText('暂时没有新的工单通知。',{exact:true}).waitFor()
+    await p.route('**/api/me/notices',route=>route.fulfill({status:401,contentType:'application/json',body:'{"detail":"会话已过期"}'}))
+    await p.reload({waitUntil:'networkidle'})
+    await p.getByRole('button',{name:'登 录',exact:true}).waitFor()
+    assert.equal(await p.getByRole('alert').count(),0,'expired session should return to login without a false network error')
     assert.deepEqual(issues, [])
     console.log('PASS: specs, combined filters, sort, compare, detail, mobile layout, request, approval, renewal, expiry, stock release, and read-only historical A4 quote.')
   } finally {

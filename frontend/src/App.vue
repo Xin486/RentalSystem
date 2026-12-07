@@ -661,8 +661,8 @@ const loadTimelinePage = async (page) => {
   }
 }
 // Keep only application snapshot fields in the print preview. No catalog or billing request.
-const openQuote = ({ id, server_name, price_cents, duration_months, quoted_total, created_at }) => {
-  quoteOrder.value = { id, server_name, price_cents, duration_months, quoted_total, created_at }
+const openQuote = ({ id, server_name, price_cents, duration_months, quoted_total, created_at, hardware_snapshot }) => {
+  quoteOrder.value = { id, server_name, price_cents, duration_months, quoted_total, created_at, hardware_snapshot }
 }
 const refreshNotices = async () => {
   if (currentUser.value?.role !== 'user' || noticeLoading.value) return
@@ -800,7 +800,7 @@ onMounted(() => run(async () => {
   if (sessionStorage.getItem('rental.session')) {
     currentUser.value = await api('/me')
     if (currentUser.value?.role === 'user') await refreshNotices()
-    if (currentUser.value.role === 'admin') await fetchAdminData()
+    if (currentUser.value?.role === 'admin') await fetchAdminData()
   }
 }))
 </script>

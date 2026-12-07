@@ -83,3 +83,10 @@ CREATE TABLE IF NOT EXISTS notice_reads (
     read_at TEXT NOT NULL,
     PRIMARY KEY(user_id,source,event_id)
 );
+
+-- Order-time configuration. Existing/imported applications deliberately have no snapshot.
+CREATE TABLE IF NOT EXISTS application_specs (
+    application_id BIGINT PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE,
+    cpu TEXT NOT NULL, gpu TEXT NOT NULL, memory TEXT NOT NULL, bandwidth TEXT NOT NULL,
+    region TEXT NOT NULL, storage TEXT NOT NULL, gpu_count INTEGER, vram_gb INTEGER
+);

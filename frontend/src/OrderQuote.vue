@@ -10,6 +10,16 @@ const date = computed(() => {
   const recorded = new Date(props.order.created_at)
   return props.order.created_at && Number.isFinite(+recorded) ? dateFormatter.format(recorded) : '未记录'
 })
+const specs = computed(() => {
+  const s = props.order.hardware_snapshot
+  if (!s) return []
+  return [
+    ['GPU', s.gpu && (s.gpu_count ? s.gpu_count + ' × ' : '') + s.gpu],
+    ['单卡显存', s.vram_gb && s.vram_gb + ' GB / 卡'],
+    ['CPU', s.cpu], ['内存', s.memory], ['存储', s.storage],
+    ['网络', s.bandwidth], ['机房地区', s.region],
+  ].filter(([,value]) => value)
+})
 const money = value => currency.format(value).replace('￥', '¥')
 let pageStyle
 onMounted(() => {
@@ -49,6 +59,11 @@ const printQuote = () => window.print()
           <div class="quote-total"><dt>租金合计</dt><dd>{{ money(order.quoted_total) }}</dd></div>
         </dl>
       </section>
+      <section v-if="specs.length" class="quote-hardware" aria-label="申请时硬件配置">
+        <h3>申请时硬件配置</h3>
+        <dl><div v-for="[label, value] in specs" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div></dl>
+      </section>
+      <p v-else-if="!order.hardware_snapshot" class="quote-legacy">该工单未保存历史硬件配置，未用当前目录规格补填。</p>
       <footer>仅为原申请的租金报价，不包含续租，不代表已付款、已交付或当前可用。</footer>
     </article>
   </dialog>
@@ -75,15 +90,21 @@ const printQuote = () => window.print()
 .quote-details dt { color:#41516b; }
 .quote-details dd { font-weight:650; }
 .quote-details .quote-total { background:#edf3ff; color:#192e62; font-size:1.12rem; padding-top:14px; padding-bottom:14px; }
+.quote-hardware h3 { margin:6px 0 9px; font-size:16px; }
+.quote-hardware dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:16px; margin:0; }
+.quote-hardware dl div { display:grid; grid-template-columns:68px minmax(0,1fr); gap:5px; padding:6px 0; border-bottom:1px solid #dee6f0; font-size:13px; }
+.quote-hardware dd { margin:0; font-weight:650; }
+.quote-hardware dt,.quote-legacy { color:#52617a; }
+.quote-legacy { font-size:13px; }
 .quote-paper footer { margin-top:23px; line-height:1.6; }
-@media (max-width:450px) { .quote-actions span { flex:1 1 100%; } }
+@media screen and (max-width:520px) { .quote-actions span { flex:1 1 100%; } .quote-hardware dl { grid-template-columns:minmax(0,1fr); } }
 @media print {
   .quote-dialog[open] { display:block; position:static; width:auto; height:auto; max-width:none; max-height:none; margin:0; padding:0; overflow:visible; border:0; border-radius:0; box-shadow:none; color:#151c28; }
   .quote-dialog::backdrop { display:none; }
   .quote-actions { display:none; }
   .quote-paper { padding:0; }
   .quote-heading h2 { font-size:24pt; }
-  .quote-heading, .quote-details dl div, .quote-paper footer { break-inside:avoid; }
+  .quote-heading, .quote-details dl div, .quote-hardware dl div, .quote-paper footer { break-inside:avoid; }
   .quote-details .quote-total { border-bottom:2px solid #2a487d; }
 }
 </style>
