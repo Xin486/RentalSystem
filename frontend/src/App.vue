@@ -165,7 +165,8 @@
         </Teleport>
       </section>
 
-      <div v-if="clientTab === 'my_apps'" class="my-apps-container fade-in">
+      <section v-if="clientTab === 'my_apps'" class="my-apps-container fade-in">
+        <header class="studio-heading orders-heading"><h2>{{ t('我的节点记录') }}</h2><p>{{ t('在这里查看申请状态、交付信息和续租。') }}</p></header>
         <div class="tools-row"><label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="myRentFilter" class="flat-input glass-input" @change="loadMyApps()"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label></div>
         <div class="app-list">
           <div v-for="app in myApplications" :key="app.id" class="my-app-card glass-card">
@@ -173,12 +174,12 @@
               <h3 class="app-title">{{ app.server_name || t('已下架的节点') }}</h3>
               <span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span>
             </div>
-            <div class="app-details">
-              <span><strong>{{ t('申请人:') }}</strong> {{ app.customer_name }}</span>
-              <span><strong>{{ t('时长：') }}</strong>{{ monthsText(app.duration_months) }}</span>
-              <span><strong>{{ t('申请报价：') }}</strong>¥{{ app.quoted_total }}</span>
-              <span><strong>{{ t('工单：') }}</strong>#{{ app.id }}</span>
-            </div>
+            <dl class="order-facts">
+              <div><dt>{{ t('申请方') }}</dt><dd>{{ app.customer_name }}</dd></div>
+              <div><dt>{{ t('周期') }}</dt><dd>{{ monthsText(app.duration_months) }}</dd></div>
+              <div><dt>{{ t('租金报价') }}</dt><dd>¥{{ app.quoted_total }}</dd></div>
+              <div><dt>{{ t('工单') }}</dt><dd>#{{ app.id }}</dd></div>
+            </dl>
             <p v-if="app.expires_at" class="lease-line">{{ t('到期：') }}{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></p>
             <div class="renew-actions" v-if="app.status === 'Approved' || app.renewal_count">
               <button v-if="app.expires_at && app.renewal_price_cents && !app.pending_renewal_id" class="cancel-btn" @click="openRenewal(app)" :disabled="busy">{{ t('申请续租') }}</button>
@@ -187,17 +188,18 @@
             </div>
             <div v-if="renewalFor?.id === app.id" class="renew-panel">
               <h4>{{ t('申请续租') }}</h4>
-              <label>{{ t('续租月数') }} <input :aria-label="t('续租月数')" type="number" min="1" max="12" step="1" v-model.number="renewalDraft.months"></label>
-              <label>{{ t('续租备注') }} <textarea :aria-label="t('续租备注')" v-model.trim="renewalDraft.note" maxlength="500" :placeholder="t('选填')"></textarea></label>
+              <div class="renew-fields"><label>{{ t('续租月数') }} <input :aria-label="t('续租月数')" type="number" min="1" max="12" step="1" v-model.number="renewalDraft.months"></label>
+              <label>{{ t('续租备注') }} <textarea :aria-label="t('续租备注')" v-model.trim="renewalDraft.note" maxlength="500" rows="2" :placeholder="t('选填')"></textarea></label></div>
               <p>{{ t('当前到期：') }}{{ formatExpiry(renewalFor.expires_at) }}</p>
               <p>{{ t('续租月价 ¥') }}{{ money(renewalFor.renewal_price_cents) }}<span v-if="renewMonthsValid">{{ t('，预计合计 ¥') }}{{ money(renewalFor.renewal_price_cents * renewalDraft.months) }}</span></p>
               <p>{{ t('未到期从原到期日顺延；已到期从批准日重新起算。不在线扣款。') }}</p>
               <div class="renew-actions"><button class="submit-btn" @click="submitRenewal" :disabled="!renewMonthsValid || busy">{{ t('提交续租') }}</button><button class="cancel-btn" @click="renewalFor = null">{{ t('取消') }}</button></div>
             </div>
-            <button class="cancel-btn timeline-link" @click="openTimeline(app.id, app.server_name)">{{ t('查看工单时间线') }}</button>
+            <div class="order-card-actions"><button class="cancel-btn timeline-link" @click="openTimeline(app.id, app.server_name)">{{ t('查看工单时间线') }}</button>
             <button class="cancel-btn timeline-link" @click="openQuote(app)">{{ t('查看报价单') }}</button>
+              <button v-if="app.status === 'Pending'" class="cancel-btn" @click="cancelApp(app.id)" :disabled="busy">{{ t('撤回申请') }}</button>
+            </div>
             <p v-if="app.reason">{{ t('拒绝原因：') }}{{ app.reason }}</p>
-            <button v-if="app.status === 'Pending'" class="cancel-btn" @click="cancelApp(app.id)" :disabled="busy">{{ t('撤回申请') }}</button>
             <div v-if="app.status === 'Approved' && app.assigned_info" class="success-info glass-input">
               <div class="success-title">{{ t('🎉 节点分配信息 (请妥善保管)') }}</div><pre>{{ app.assigned_info }}</pre>
             </div>
@@ -205,7 +207,7 @@
           <div class="tools-row" v-if="myPage || myApplications.length === pageSize"><button class="cancel-btn" @click="loadMyApps(myPage - 1)" :disabled="!myPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: myPage + 1 }) }}</span><button class="cancel-btn" @click="loadMyApps(myPage + 1)" :disabled="myApplications.length < pageSize || busy">{{ t('下一页') }}</button></div>
           <div v-if="myApplications.length === 0" class="empty-state"><span class="empty-icon">📭</span><p>{{ t('暂无申请记录') }}</p></div>
         </div>
-      </div>
+      </section>
     </div>
 
     <Teleport to="body">
@@ -213,18 +215,24 @@
         <div class="modal-content glass-card apply-dialog" role="dialog" aria-modal="true" aria-labelledby="apply-title" @keydown.esc="showModal = false; error = ''">
           <header class="apply-heading"><p class="market-eyebrow">{{ t('REQUEST / 租赁申请') }}</p><h3 class="modal-title" id="apply-title">{{ t('节点资源申请') }}</h3></header>
           <p v-if="error" class="message-error" role="alert">{{ error }}</p>
-          <div class="selected-info"><strong>{{ selectedServer?.name }}</strong><span v-if="selectedServer">¥{{ formatMonthly(selectedServer.price_monthly) }} {{ t('/ 台 / 月') }}</span></div>
-          <div class="apply-fields">
+          <form class="apply-studio" novalidate @submit.prevent="submitApply">
+            <div class="apply-layout">
+              <div class="apply-fields">
+                <h4>{{ t('申请资料') }}</h4>
             <div class="form-group"><label for="apply-name">{{ t('真实姓名/团队') }}</label><input v-focus id="apply-name" v-model="form.customer_name" autocomplete="name" class="flat-input glass-input" /></div>
             <div class="form-group"><label for="apply-contact">{{ t('联系方式') }}</label><input id="apply-contact" v-model="form.contact" class="flat-input glass-input" /></div>
             <div class="form-group"><label for="apply-months">{{ t('申请时长 (月)') }}</label><input id="apply-months" type="number" v-model.number="form.duration_months" min="1" max="36" class="flat-input glass-input" /></div>
             <div class="form-group apply-usage"><label for="apply-usage">{{ t('用途说明 (研究方向/环境需求)') }}</label><textarea id="apply-usage" v-model="form.usage_desc" rows="3" class="flat-input glass-input"></textarea></div>
-          </div>
-          <div class="apply-summary">
-            <div><span>{{ t('预计合计') }}</span><strong>{{ estimate ? '¥' + estimate : t('待填写租期') }}</strong></div>
-            <p>{{ t('提交后由管理员审批，不在线扣款。') }}</p>
-          </div>
-          <div class="modal-actions"><button type="button" class="cancel-btn" @click="showModal = false; error = ''">{{ t('取消') }}</button><button type="button" class="submit-btn" @click="submitApply" :disabled="busy">{{ t('提交申请单') }}</button></div>
+              </div>
+              <aside class="apply-summary">
+                <h4>{{ t('机型与费用') }}</h4>
+                <div class="apply-model"><strong>{{ selectedServer?.name }}</strong><span v-if="selectedServer">¥{{ formatMonthly(selectedServer.price_monthly) }} {{ t('/ 台 / 月') }}</span></div>
+                <div class="apply-total"><span>{{ t('预计合计') }}</span><strong>{{ estimate ? '¥' + estimate : t('待填写租期') }}</strong></div>
+                <p>{{ t('提交后由管理员审批，不在线扣款。') }}</p>
+              </aside>
+            </div>
+            <footer class="studio-actions"><button type="button" class="cancel-btn" @click="showModal = false; error = ''">{{ t('取消') }}</button><button type="submit" class="submit-btn" :disabled="busy">{{ t('提交申请单') }}</button></footer>
+          </form>
         </div>
       </div>
     </Teleport>
@@ -283,7 +291,8 @@
                   <td><span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span><div v-if="app.expires_at" class="lease-line">{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></div></td>
                   <td class="action-cell">
                     <div v-if="app.status === 'Pending'" class="action-form">
-                      <textarea v-model="approvalDrafts[app.id]" :placeholder="t('填写节点标识及交接方式。不要填写密码或密钥。')" class="flat-input small-input glass-input"></textarea>
+                      <label :for="'handover-' + app.id" class="handover-label">{{ t('交付说明') }}</label>
+                      <textarea :id="'handover-' + app.id" rows="3" v-model="approvalDrafts[app.id]" :placeholder="t('填写节点标识及交接方式。不要填写密码或密钥。')" class="flat-input small-input glass-input"></textarea>
                       <div class="action-buttons">
                         <button class="btn-pass" :disabled="busy" @click="approveApp(app.id, approvalDrafts[app.id])">{{ t('开通交付') }}</button>
                         <button class="btn-reject" :disabled="busy" @click="rejectApp(app.id)">{{ t('驳回') }}</button>
@@ -349,26 +358,38 @@
 
         <div v-if="adminTab === 'settings'" class="settings-tab fade-in">
           <h2 class="page-title">{{ t('平台客制化与安全设置') }}</h2>
-          <div class="form-row">
-            <div class="form-card half glass-card" style="max-height: 80vh; overflow-y: auto;">
-              <h3 style="margin-top:0; border-bottom: 1px solid rgba(0,0,0,0.05); padding-bottom: 15px; color: #374151;">{{ t('🎨 平台与门户信息定制') }}</h3>
-              <div class="form-group"><label>{{ t('系统显示名称 (Logo文案)') }}</label><input v-model="editSettings.platform_name" class="flat-input glass-input" /></div>
-              <div class="form-group"><label>{{ t('底部公司版权声明 (Trademark)') }}</label><input v-model="editSettings.copyright" class="flat-input glass-input" /></div>
-              
-              <div class="form-group"><label>{{ t('官网门户：公司介绍文案') }}</label><textarea v-model="editSettings.company_intro" rows="4" :placeholder="t('未填则显示极客默认占位文案...')" class="flat-input glass-input"></textarea></div>
-              <div class="form-group"><label>{{ t('官网门户：企业与技术优势文案') }}</label><textarea v-model="editSettings.enterprise_desc" rows="4" :placeholder="t('未填则显示极客默认占位文案...')" class="flat-input glass-input"></textarea></div>
-              <div class="form-group"><label>{{ t('官网门户：联系方式与通道') }}</label><textarea v-model="editSettings.contact_info" rows="3" :placeholder="t('未填则显示极客默认占位文案...')" class="flat-input glass-input"></textarea></div>
-              
-              <div style="text-align: right; margin-top: 20px;"><button class="submit-btn" @click="saveSettings">{{ t('保存并发布配置') }}</button></div>
-            </div>
-
-            <div class="form-card half glass-card">
-              <h3 style="margin-top:0; border-bottom: 1px solid rgba(0,0,0,0.05); padding-bottom: 15px; color: #374151;">{{ t('🔒 账号安全管理') }}</h3>
-              <div class="form-group"><label>{{ t('原管理员密码') }}</label><input type="password" v-model="pwdForm.old_password" class="flat-input glass-input" /></div>
-              <div class="form-group"><label>{{ t('新密码') }}</label><input type="password" v-model="pwdForm.new_password" class="flat-input glass-input" /></div>
-              <div class="form-group"><label>{{ t('确认新密码') }}</label><input type="password" v-model="pwdForm.confirm_password" class="flat-input glass-input" /></div>
-              <div style="text-align: right; margin-top: 20px;"><button class="btn-reject" @click="changePassword" style="padding: 12px 24px; width: auto;">{{ t('立即修改密码') }}</button></div>
-            </div>
+          <div class="settings-layout">
+            <form class="form-card studio-card glass-card" @submit.prevent="saveSettings">
+              <header class="studio-heading">
+                <h3>{{ t('平台与门户文案') }}</h3><p>{{ t('这些内容显示在客户登录页和门户首页。') }}</p>
+              </header>
+              <fieldset class="form-section">
+  <legend>{{ t('平台标识') }}</legend>
+  <p class="form-hint">{{ t('设置主标题及页脚署名。') }}</p>
+  <div class="field-grid"><div class="form-group"><label for="settings-name">{{ t('系统显示名称 (Logo文案)') }}</label><input id="settings-name" v-model="editSettings.platform_name"  class="flat-input glass-input"></div>
+    <div class="form-group"><label for="settings-copyright">{{ t('底部公司版权声明 (Trademark)') }}</label><input id="settings-copyright" v-model="editSettings.copyright"  class="flat-input glass-input"></div></div>
+</fieldset>
+              <fieldset class="form-section">
+  <legend>{{ t('门户介绍') }}</legend>
+  <p class="form-hint">{{ t('留空时使用默认文案。') }}</p>
+  <div class="field-grid"><div class="form-group"><label for="settings-intro">{{ t('官网门户：公司介绍文案') }}</label><textarea id="settings-intro" v-model="editSettings.company_intro" rows="4" class="flat-input glass-input"></textarea></div>
+    <div class="form-group"><label for="settings-advantages">{{ t('官网门户：企业与技术优势文案') }}</label><textarea id="settings-advantages" v-model="editSettings.enterprise_desc" rows="4" class="flat-input glass-input"></textarea></div>
+    <div class="form-group field-wide"><label for="settings-contact">{{ t('官网门户：联系方式与通道') }}</label><textarea id="settings-contact" v-model="editSettings.contact_info" rows="3" class="flat-input glass-input"></textarea></div></div>
+</fieldset>
+              <footer class="studio-actions"><button class="submit-btn" type="submit" :disabled="busy">{{ t('保存并发布配置') }}</button></footer>
+            </form>
+            <form class="form-card studio-card glass-card" @submit.prevent="changePassword">
+              <header class="studio-heading">
+                <h3>{{ t('账号安全') }}</h3><p>{{ t('修改密码后需要重新登录。') }}</p>
+              </header>
+              <div class="field-stack">
+                <div class="form-group"><label for="password-current">{{ t('原管理员密码') }}</label><input id="password-current" v-model="pwdForm.old_password" type="password" autocomplete="current-password" class="flat-input glass-input"></div>
+                <div class="form-group"><label for="password-new">{{ t('新密码') }}</label><input id="password-new" v-model="pwdForm.new_password" type="password" autocomplete="new-password" aria-describedby="password-hint" class="flat-input glass-input"></div>
+                <p id="password-hint" class="form-hint">{{ t('新密码至少 10 位。') }}</p>
+                <div class="form-group"><label for="password-confirm">{{ t('确认新密码') }}</label><input id="password-confirm" v-model="pwdForm.confirm_password" type="password" autocomplete="new-password" class="flat-input glass-input"></div>
+              </div>
+              <footer class="studio-actions"><button class="submit-btn" type="submit" :disabled="busy">{{ t('立即修改密码') }}</button></footer>
+            </form>
           </div>
         </div>
 
@@ -377,33 +398,48 @@
     
     <Teleport to="body">
       <div v-if="showServerAdminModal" class="modal-overlay">
-        <div class="modal-content glass-card blur-heavy" role="dialog" aria-modal="true" style="max-width: 600px;">
-          <h3 class="modal-title">{{ isEditingServer ? t('编辑节点配置') : t('发布新算力节点') }}</h3><p v-if="error" class="message-error" role="alert">{{ error }}</p>
-          <div class="form-group"><label>{{ t('商品名称') }}</label><input v-model="newServer.name" class="flat-input glass-input" /></div>
-          <div class="form-row">
-            <div class="form-group half"><label>{{ t('CPU 配置') }}</label><input v-model="newServer.cpu" class="flat-input glass-input" /></div>
-            <div class="form-group half"><label>{{ t('GPU 配置 (可选)') }}</label><input v-model="newServer.gpu" class="flat-input glass-input" /></div>
-          </div>
-          <div class="form-row">
-            <div class="form-group half"><label>{{ t('系统内存') }}</label><input v-model="newServer.memory" class="flat-input glass-input" /></div>
-            <div class="form-group half"><label>{{ t('网络带宽') }}</label><input v-model="newServer.bandwidth" class="flat-input glass-input" /></div>
-          </div>
-          <div class="form-row">
-            <div class="form-group half"><label>{{ t('防御能力') }}</label><input v-model="newServer.defense" class="flat-input glass-input" /></div>
-            <div class="form-group half"><label>{{ t('月付价格 (¥)') }}</label><input type="number" step="0.01" min="0.01" v-model="newServer.price_monthly" class="flat-input glass-input" /></div>
-          </div>
-          <div class="form-row">
-            <div class="form-group half"><label>{{ t('机房地区') }}</label><input v-model.trim="newServer.region" maxlength="60" class="flat-input glass-input"></div>
-            <div class="form-group half"><label>{{ t('存储规格') }}</label><input v-model.trim="newServer.storage" maxlength="100" class="flat-input glass-input"></div>
-          </div>
-          <div class="form-row">
-            <div class="form-group half"><label>{{ t('GPU 卡数（可选）') }}</label><input type="number" v-model.number="newServer.gpu_count" min="1" max="32" class="flat-input glass-input"></div>
-            <div class="form-group half"><label>{{ t('单卡显存（GB，可选）') }}</label><input type="number" v-model.number="newServer.vram_gb" min="1" max="2048" class="flat-input glass-input"></div>
-          </div>
-          <div class="form-group"><label>{{ t('机型说明') }}</label><textarea v-model.trim="newServer.description" maxlength="1000" class="flat-input glass-input"></textarea></div>
-          <div class="form-group"><label>{{ t('总库存（台）') }}</label><input type="number" v-model.number="newServer.stock" min="1" max="10000" class="flat-input glass-input"></div>
-          <div class="modal-actions"><button class="cancel-btn" @click="showServerAdminModal = false; error = ''">{{ t('取消') }}</button><button class="submit-btn" @click="saveServer" :disabled="busy">{{ isEditingServer ? t('保存修改') : t('确认发布') }}</button></div>
-        </div>
+        <section class="modal-content glass-card studio-dialog server-editor" role="dialog" aria-modal="true" aria-labelledby="server-editor-title" @keydown.esc="showServerAdminModal = false; error = ''">
+          <header class="studio-heading dialog-heading">
+            <div><h3 id="server-editor-title">{{ isEditingServer ? t('编辑节点配置') : t('发布新算力节点') }}</h3><p>{{ t('先填写机型和配置，再设置月租和库存。') }}</p></div>
+            <button type="button" class="cancel-btn icon-close" :aria-label="t('关闭')" @click="showServerAdminModal = false; error = ''">×</button>
+          </header>
+          <form class="studio-body" novalidate @submit.prevent="saveServer">
+            <p v-if="error" class="message-error" role="alert">{{ error }}</p>
+            <fieldset class="form-section">
+  <legend>{{ t('基本信息') }}</legend>
+  <p class="form-hint">{{ t('用于租赁大厅的机型卡片。') }}</p>
+  <div class="field-grid"><div class="form-group"><label for="server-name">{{ t('商品名称') }}</label><input id="server-name" v-model="newServer.name" v-focus maxlength="100" class="flat-input glass-input"></div>
+    <div class="form-group"><label for="server-region">{{ t('机房地区') }}</label><input id="server-region" v-model.trim="newServer.region" maxlength="60" class="flat-input glass-input"></div>
+    <div class="form-group field-wide"><label for="server-description">{{ t('机型说明') }}</label><textarea id="server-description" v-model.trim="newServer.description" rows="2" maxlength="1000" class="flat-input glass-input"></textarea></div></div>
+</fieldset>
+            <fieldset class="form-section">
+  <legend>{{ t('计算与存储') }}</legend>
+  <p class="form-hint">{{ t('没有独立 GPU 的机型可留空 GPU 相关字段。') }}</p>
+  <div class="field-grid"><div class="form-group"><label for="server-cpu">{{ t('CPU 配置') }}</label><input id="server-cpu" v-model="newServer.cpu"  class="flat-input glass-input"></div>
+    <div class="form-group"><label for="server-memory">{{ t('系统内存') }}</label><input id="server-memory" v-model="newServer.memory"  class="flat-input glass-input"></div>
+    <div class="form-group"><label for="server-storage">{{ t('存储规格') }}</label><input id="server-storage" v-model.trim="newServer.storage" maxlength="100" class="flat-input glass-input"></div>
+    <div class="form-group"><label for="server-gpu">{{ t('GPU 配置 (可选)') }}</label><input id="server-gpu" v-model="newServer.gpu"  class="flat-input glass-input"></div>
+    <div class="form-group"><label for="server-gpu-count">{{ t('GPU 卡数（可选）') }}</label><input id="server-gpu-count" v-model.number="newServer.gpu_count" type="number" min="1" max="32" class="flat-input glass-input"></div>
+    <div class="form-group"><label for="server-vram">{{ t('单卡显存（GB，可选）') }}</label><input id="server-vram" v-model.number="newServer.vram_gb" type="number" min="1" max="2048" class="flat-input glass-input"></div></div>
+</fieldset>
+            <fieldset class="form-section">
+  <legend>{{ t('网络与防护') }}</legend>
+  <p class="form-hint">{{ t('填写节点带宽及可提供的防护。') }}</p>
+  <div class="field-grid"><div class="form-group"><label for="server-bandwidth">{{ t('网络带宽') }}</label><input id="server-bandwidth" v-model="newServer.bandwidth"  class="flat-input glass-input"></div>
+    <div class="form-group"><label for="server-defense">{{ t('防御能力') }}</label><input id="server-defense" v-model="newServer.defense"  class="flat-input glass-input"></div></div>
+</fieldset>
+            <fieldset class="form-section">
+  <legend>{{ t('报价与库存') }}</legend>
+  <p class="form-hint">{{ t('价格按整台节点每月计算。') }}</p>
+  <div class="field-grid"><div class="form-group"><label for="server-price">{{ t('月付价格 (¥)') }}</label><input id="server-price" v-model="newServer.price_monthly" type="number" step="0.01" min="0.01" class="flat-input glass-input"></div>
+    <div class="form-group"><label for="server-stock">{{ t('总库存（台）') }}</label><input id="server-stock" v-model.number="newServer.stock" type="number" min="1" max="10000" class="flat-input glass-input"></div></div>
+</fieldset>
+            <footer class="studio-actions">
+              <button type="button" class="cancel-btn" @click="showServerAdminModal = false; error = ''">{{ t('取消') }}</button>
+              <button type="submit" class="submit-btn" :disabled="busy">{{ isEditingServer ? t('保存修改') : t('确认发布') }}</button>
+            </footer>
+          </form>
+        </section>
       </div>
     </Teleport>
 
@@ -1008,3 +1044,5 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 </style>
 
 <style scoped src="./console.css"></style>
+
+<style scoped src="./forms.css"></style>
