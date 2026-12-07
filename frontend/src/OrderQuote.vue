@@ -1,23 +1,23 @@
 <script setup>
+import { t, monthsText, language } from './i18n.js'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps({ order: { type: Object, required: true } })
 const emit = defineEmits(['close'])
 const dialog = ref(null)
 const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', currencyDisplay: 'narrowSymbol' })
-const dateFormatter = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long' })
 const date = computed(() => {
   const recorded = new Date(props.order.created_at)
-  return props.order.created_at && Number.isFinite(+recorded) ? dateFormatter.format(recorded) : '未记录'
+  return props.order.created_at && Number.isFinite(+recorded) ? new Intl.DateTimeFormat(language.value, { dateStyle: 'long' }).format(recorded) : t('未记录')
 })
 const specs = computed(() => {
   const s = props.order.hardware_snapshot
   if (!s) return []
   return [
     ['GPU', s.gpu && (s.gpu_count ? s.gpu_count + ' × ' : '') + s.gpu],
-    ['单卡显存', s.vram_gb && s.vram_gb + ' GB / 卡'],
-    ['CPU', s.cpu], ['内存', s.memory], ['存储', s.storage],
-    ['网络', s.bandwidth], ['机房地区', s.region],
+    [t('单卡显存'), s.vram_gb && s.vram_gb + t(' GB / 卡')],
+    ['CPU', s.cpu], [t('内存'), s.memory], [t('存储'), s.storage],
+    [t('网络'), s.bandwidth], [t('机房地区'), s.region],
   ].filter(([,value]) => value)
 })
 const money = value => currency.format(value).replace('￥', '¥')
@@ -40,31 +40,31 @@ const printQuote = () => window.print()
 
 <template>
   <dialog ref="dialog" class="quote-dialog" aria-labelledby="quote-title" @close="emit('close')">
-    <div class="quote-actions" aria-label="报价单操作">
-      <span>打印时可选择「另存为 PDF」</span>
-      <button type="button" autofocus @click="dialog.close()">关闭</button>
-      <button type="button" class="quote-print" @click="printQuote">打印 / 存为 PDF</button>
+    <div class="quote-actions" :aria-label="t('报价单操作')">
+      <span>{{ t('打印时可选择「另存为 PDF」') }}</span>
+      <button type="button" autofocus @click="dialog.close()">{{ t('关闭') }}</button>
+      <button type="button" class="quote-print" @click="printQuote">{{ t('打印 / 存为 PDF') }}</button>
     </div>
     <article class="quote-paper">
       <header class="quote-heading">
-        <div><p class="quote-kicker">RENTAL SYSTEM / QUOTE</p><h2 id="quote-title">算力租赁报价单</h2></div>
-        <dl><div><dt>工单</dt><dd>#{{ order.id }}</dd></div><div><dt>申请日期</dt><dd>{{ date }}</dd></div></dl>
+        <div><p class="quote-kicker">RENTAL SYSTEM / QUOTE</p><h2 id="quote-title">{{ t('算力租赁报价单') }}</h2></div>
+        <dl><div><dt>{{ t('工单') }}</dt><dd>#{{ order.id }}</dd></div><div><dt>{{ t('申请日期') }}</dt><dd>{{ date }}</dd></div></dl>
       </header>
-      <section class="quote-details" aria-label="租金报价">
-        <p>本单展示申请时锁定的价格，不随租赁大厅调价而变。</p>
+      <section class="quote-details" :aria-label="t('租金报价')">
+        <p>{{ t('本单展示申请时锁定的价格，不随租赁大厅调价而变。') }}</p>
         <dl>
-          <div><dt>申请机型</dt><dd>{{ order.server_name || '未记录' }}</dd></div>
-          <div><dt>整机月租</dt><dd>{{ money(order.price_cents / 100) }} / 台 / 月</dd></div>
-          <div><dt>申请租期</dt><dd>{{ order.duration_months }} 个月</dd></div>
-          <div class="quote-total"><dt>租金合计</dt><dd>{{ money(order.quoted_total) }}</dd></div>
+          <div><dt>{{ t('申请机型') }}</dt><dd>{{ order.server_name || t('未记录') }}</dd></div>
+          <div><dt>{{ t('整机月租') }}</dt><dd>{{ money(order.price_cents / 100) }} {{ t('/ 台 / 月') }}</dd></div>
+          <div><dt>{{ t('申请租期') }}</dt><dd>{{ monthsText(order.duration_months) }}</dd></div>
+          <div class="quote-total"><dt>{{ t('租金合计') }}</dt><dd>{{ money(order.quoted_total) }}</dd></div>
         </dl>
       </section>
-      <section v-if="specs.length" class="quote-hardware" aria-label="申请时硬件配置">
-        <h3>申请时硬件配置</h3>
+      <section v-if="specs.length" class="quote-hardware" :aria-label="t('申请时硬件配置')">
+        <h3>{{ t('申请时硬件配置') }}</h3>
         <dl><div v-for="[label, value] in specs" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div></dl>
       </section>
-      <p v-else-if="!order.hardware_snapshot" class="quote-legacy">该工单未保存历史硬件配置，未用当前目录规格补填。</p>
-      <footer>仅为原申请的租金报价，不包含续租，不代表已付款、已交付或当前可用。</footer>
+      <p v-else-if="!order.hardware_snapshot" class="quote-legacy">{{ t('该工单未保存历史硬件配置，未用当前目录规格补填。') }}</p>
+      <footer>{{ t('仅为原申请的租金报价，不包含续租，不代表已付款、已交付或当前可用。') }}</footer>
     </article>
   </dialog>
 </template>

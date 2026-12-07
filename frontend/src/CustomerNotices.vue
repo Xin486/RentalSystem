@@ -1,4 +1,5 @@
 <script setup>
+import { t, language } from './i18n.js'
 import { onMounted, ref } from 'vue'
 
 defineProps({ items: { type: Array, required: true }, loading: Boolean, error: String, saving: Boolean })
@@ -6,31 +7,31 @@ const emit = defineEmits(['close', 'refresh', 'read', 'order'])
 const view = ref(null)
 onMounted(() => view.value.showModal())
 const label = n => n.source === 'renewal'
-  ? (n.status === 'Approved' ? '续租已批准' : '续租已拒绝')
-  : (n.status === 'Approved' ? '节点已交付' : '租赁申请已拒绝')
+  ? (n.status === 'Approved' ? t('续租已批准') : t('续租已拒绝'))
+  : (n.status === 'Approved' ? t('节点已交付') : t('租赁申请已拒绝'))
 const date = v => {
   const d = new Date(v)
-  return Number.isFinite(+d) ? d.toLocaleString('zh-CN', { hour12: false }) : '时间未记录'
+  return Number.isFinite(+d) ? d.toLocaleString(language.value, { hour12: false }) : t('时间未记录')
 }
 </script>
 
 <template>
   <dialog ref="view" class="inbox" aria-labelledby="inbox-title" @close="emit('close')">
     <header>
-      <div><h2 id="inbox-title">站内通知</h2><p>最近 30 天的工单变化，最多显示 50 条。</p></div>
-      <button type="button" autofocus @click="view.close()">关闭</button>
+      <div><h2 id="inbox-title">{{ t('站内通知') }}</h2><p>{{ t('最近 30 天的工单变化，最多显示 50 条。') }}</p></div>
+      <button type="button" autofocus @click="view.close()">{{ t('关闭') }}</button>
     </header>
-    <p v-if="error" role="alert" class="inbox-error">{{ error }} <button type="button" :disabled="loading || saving" @click="emit('refresh')">重试</button></p>
-    <p v-if="loading && !items.length" role="status">正在读取通知…</p>
-    <p v-else-if="!items.length && !error">暂时没有新的工单通知。</p>
+    <p v-if="error" role="alert" class="inbox-error">{{ error }} <button type="button" :disabled="loading || saving" @click="emit('refresh')">{{ t('重试') }}</button></p>
+    <p v-if="loading && !items.length" role="status">{{ t('正在读取通知…') }}</p>
+    <p v-else-if="!items.length && !error">{{ t('暂时没有新的工单通知。') }}</p>
     <ul v-if="items.length" class="inbox-list">
       <li v-for="n in items" :key="n.source + ':' + n.event_id">
-        <div class="inbox-line"><strong>{{ label(n) }}</strong><span v-if="!n.read_at" class="inbox-unread">未读</span><time :datetime="n.at">{{ date(n.at) }}</time></div>
-        <p>工单 #{{ n.application_id }} · {{ n.server_name || '算力节点' }}</p>
+        <div class="inbox-line"><strong>{{ label(n) }}</strong><span v-if="!n.read_at" class="inbox-unread">{{ t('未读') }}</span><time :datetime="n.at">{{ date(n.at) }}</time></div>
+        <p>{{ t('工单 #') }}{{ n.application_id }} · {{ n.server_name || t('算力节点') }}</p>
         <div class="inbox-actions">
-          <button type="button" @click="emit('order', n)">查看工单时间线</button>
-          <button v-if="!n.read_at" type="button" :disabled="saving || loading" @click="emit('read', n)">标为已读</button>
-          <span v-else>已读</span>
+          <button type="button" @click="emit('order', n)">{{ t('查看工单时间线') }}</button>
+          <button v-if="!n.read_at" type="button" :disabled="saving || loading" @click="emit('read', n)">{{ t('标为已读') }}</button>
+          <span v-else>{{ t('已读') }}</span>
         </div>
       </li>
     </ul>

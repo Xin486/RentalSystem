@@ -20,6 +20,7 @@ func regressions(t *testing.T, dsn string) {
 	t.Run("unified-timeline", func(t *testing.T) { checkTimeline(t, s, c, admin) })
 	t.Run("customer-notices", func(t *testing.T) { checkNotices(t, s, c, admin) })
 	t.Run("order-hardware-snapshot", func(t *testing.T) { checkOrderHardware(t, s, c, admin) })
+	t.Run("admin-order-csv", func(t *testing.T) { checkOrderExport(t, s, c, admin) })
 	t.Run("account-password-sessions", func(t *testing.T) {
 		u := addUser(t, c, "regression-account")
 		oldSession := login(t, c, "REGRESSION-ACCOUNT")

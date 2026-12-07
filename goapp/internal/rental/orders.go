@@ -31,8 +31,7 @@ func order(q sessionDB, id int64) Bag {
 func audit(q sessionDB, id, actor int64, old, next, at string) {
 	q.exec("INSERT INTO audit_events(application_id,actor_id,from_status,to_status,created_at) VALUES(?,?,?,?,?)", id, actor, old, next, at)
 }
-func (a *api) listOrders(r *http.Request, user int64) []Bag {
-	q := a.s.Read(r.Context())
+func orderFilters(r *http.Request, user int64, t time.Time) (string, []any) {
 	conds := []string{"1=1"}
 	args := []any{}
 	if user != 0 {
@@ -43,7 +42,6 @@ func (a *api) listOrders(r *http.Request, user int64) []Bag {
 		conds = append(conds, "a.status=?")
 		args = append(args, choice(s, "Pending", "Approved", "Rejected", "Cancelled", "Completed"))
 	}
-	t := a.clock()
 	start, cut := now(t), now(t.Add(30*24*time.Hour))
 	if filter := choice(r.URL.Query().Get("rental_window"), "", "expired", "due_soon"); filter != "" {
 		conds = append(conds, "a.status='Approved'")
@@ -56,13 +54,30 @@ func (a *api) listOrders(r *http.Request, user int64) []Bag {
 			args = append(args, start, cut)
 		}
 	}
+	from, to := orderDates(r)
+	if !from.IsZero() {
+		conds = append(conds, "a.created_at>=?")
+		args = append(args, now(from))
+	}
+	if !to.IsZero() {
+		conds = append(conds, "a.created_at<?")
+		args = append(args, now(to.AddDate(0, 0, 1)))
+	}
+	return strings.Join(conds, " AND "), args
+}
+
+func (a *api) listOrders(r *http.Request, user int64) []Bag {
+	q := a.s.Read(r.Context())
+	t := a.clock()
+	start, cut := now(t), now(t.Add(30*24*time.Hour))
+	where, args := orderFilters(r, user, t)
 	args = append(args, limit(r, "limit", 25, 1, 100), limit(r, "offset", 0, 0, 1000000))
 	rows := q.all(`SELECT a.*,CASE WHEN a.status='Approved' THEN `+effective+` END AS expires_at,
   (SELECT r.id FROM renewals r WHERE r.application_id=a.id AND r.status='Pending') AS pending_renewal_id,
   (SELECT count(*) FROM renewals r WHERE r.application_id=a.id) AS renewal_count,
   CASE WHEN a.status='Approved' AND s.active=1 THEN s.price_cents END AS renewal_price_cents,
   `+hardwareColumns+`
-  FROM applications a JOIN servers s ON s.id=a.server_id LEFT JOIN application_specs h ON h.application_id=a.id WHERE `+strings.Join(conds, " AND ")+" ORDER BY a.id DESC LIMIT ? OFFSET ?", args...)
+  FROM applications a JOIN servers s ON s.id=a.server_id LEFT JOIN application_specs h ON h.application_id=a.id WHERE `+where+" ORDER BY a.id DESC LIMIT ? OFFSET ?", args...)
 	for _, v := range rows {
 		exposeHardware(v)
 		v["quoted_total"] = money(integer(v["price_cents"]) * integer(v["duration_months"]))
@@ -98,6 +113,7 @@ func adminStats(q sessionDB, t time.Time) Bag {
 	return v
 }
 func (a *api) orderRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /api/admin/applications/export.csv", a.exportOrders)
 	m.HandleFunc("POST /api/applications", func(w http.ResponseWriter, r *http.Request) {
 		user := a.user(r)
 		d := body[orderInput](w, r)

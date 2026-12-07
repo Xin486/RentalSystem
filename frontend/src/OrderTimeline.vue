@@ -1,46 +1,47 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { t, language } from './i18n.js'
+import { computed, onMounted, ref } from 'vue'
 
 defineProps({ order: { type: Object, required: true }, events: Array, page: Number, loading: Boolean, error: String, more: Boolean })
 const emit = defineEmits(['close', 'page'])
 const dialog = ref(null)
 onMounted(() => dialog.value.showModal())
 
-const orderLabels = { Approved: '申请已批准 · 节点交付', Rejected: '申请已拒绝', Cancelled: '申请已撤回', Completed: '已回收并结单' }
-const renewalLabels = { Approved: '续租已批准', Rejected: '续租已拒绝', Cancelled: '续租已撤回' }
-const title = event => event.kind === 'order_submitted' ? '提交租赁申请'
-  : event.kind === 'renewal_requested' ? '提交续租申请'
-  : (event.kind === 'renewal_decision' ? renewalLabels : orderLabels)[event.status] || '状态已更新'
+const orderLabels = computed(() => ({ Approved: t('申请已批准 · 节点交付'), Rejected: t('申请已拒绝'), Cancelled: t('申请已撤回'), Completed: t('已回收并结单') }))
+const renewalLabels = computed(() => ({ Approved: t('续租已批准'), Rejected: t('续租已拒绝'), Cancelled: t('续租已撤回') }))
+const title = event => event.kind === 'order_submitted' ? t('提交租赁申请')
+  : event.kind === 'renewal_requested' ? t('提交续租申请')
+  : (event.kind === 'renewal_decision' ? renewalLabels.value : orderLabels.value)[event.status] || t('状态已更新')
 const stamp = value => {
   const date = new Date(value)
-  return value && !Number.isNaN(+date) ? date.toLocaleString('zh-CN', { hour12: false }) : '时间未记录'
+  return value && !Number.isNaN(+date) ? date.toLocaleString(language.value, { hour12: false }) : t('时间未记录')
 }
 </script>
 
 <template>
   <dialog ref="dialog" class="timeline" aria-labelledby="timeline-title" @close="emit('close')">
     <header class="timeline-heading">
-      <div><p>工单 #{{ order.id }} · {{ order.name || '算力节点' }}</p><h2 id="timeline-title">工单时间线</h2></div>
-      <button type="button" autofocus @click="dialog.close()">关闭</button>
+      <div><p>{{ t('工单 #') }}{{ order.id }} · {{ order.name || t('算力节点') }}</p><h2 id="timeline-title">{{ t('工单时间线') }}</h2></div>
+      <button type="button" autofocus @click="dialog.close()">{{ t('关闭') }}</button>
     </header>
-    <p v-if="loading" class="timeline-state" role="status">正在读取记录…</p>
+    <p v-if="loading" class="timeline-state" role="status">{{ t('正在读取记录…') }}</p>
     <div v-else-if="error" class="timeline-state">
-      <p role="alert">{{ error }}</p><button type="button" @click="emit('page', page)">重试</button>
+      <p role="alert">{{ error }}</p><button type="button" @click="emit('page', page)">{{ t('重试') }}</button>
     </div>
-    <p v-else-if="!events.length" class="timeline-state">这一页没有记录。</p>
-    <ol v-else class="timeline-list" aria-label="工单事件（最新在前）">
+    <p v-else-if="!events.length" class="timeline-state">{{ t('这一页没有记录。') }}</p>
+    <ol v-else class="timeline-list" :aria-label="t('工单事件（最新在前）')">
       <li v-for="event in events" :key="event.kind + ':' + event.source_id + ':' + event.status">
         <div class="timeline-row"><strong>{{ title(event) }}</strong><time :datetime="event.at">{{ stamp(event.at) }}</time></div>
-        <p v-if="event.kind.startsWith('renewal_')">续租 #{{ event.source_id }}<span v-if="event.quoted_total"> · {{ event.months }} 个月 · 锁定报价 ¥{{ event.quoted_total }}</span></p>
-        <p v-if="event.new_expires_at">新到期：{{ stamp(event.new_expires_at) }}</p>
-        <p v-if="event.reason">原因：{{ event.reason }}</p>
-        <p v-if="event.actor">处理人：{{ event.actor }}</p>
+        <p v-if="event.kind.startsWith('renewal_')">{{ t('续租 #') }}{{ event.source_id }}<span v-if="event.quoted_total"> · {{ event.months }} {{ t('个月 · 锁定报价 ¥') }}{{ event.quoted_total }}</span></p>
+        <p v-if="event.new_expires_at">{{ t('新到期：') }}{{ stamp(event.new_expires_at) }}</p>
+        <p v-if="event.reason">{{ t('原因：') }}{{ event.reason }}</p>
+        <p v-if="event.actor">{{ t('处理人：') }}{{ event.actor }}</p>
       </li>
     </ol>
     <footer v-if="page || more" class="timeline-footer">
-      <button type="button" :disabled="loading || !page" @click="emit('page', page - 1)">上一页</button>
-      <span>第 {{ page + 1 }} 页</span>
-      <button type="button" :disabled="loading || !more" @click="emit('page', page + 1)">下一页</button>
+      <button type="button" :disabled="loading || !page" @click="emit('page', page - 1)">{{ t('上一页') }}</button>
+      <span>{{ t('第 {n} 页', { n: page + 1 }) }}</span>
+      <button type="button" :disabled="loading || !more" @click="emit('page', page + 1)">{{ t('下一页') }}</button>
     </footer>
   </dialog>
 </template>
