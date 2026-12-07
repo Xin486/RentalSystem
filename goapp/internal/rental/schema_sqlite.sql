@@ -67,3 +67,12 @@ CREATE TABLE IF NOT EXISTS renewals (
 CREATE UNIQUE INDEX IF NOT EXISTS one_pending_per_application ON renewals(application_id) WHERE status='Pending';
 CREATE INDEX IF NOT EXISTS renewal_history ON renewals(application_id,status,id DESC);
 CREATE INDEX IF NOT EXISTS renewal_queue ON renewals(status,id DESC);
+
+-- Per-customer acknowledgements for projected notices; no new business events or backfill.
+CREATE TABLE IF NOT EXISTS notice_reads (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK(source IN ('order','renewal')),
+    event_id INTEGER NOT NULL,
+    read_at TEXT NOT NULL,
+    PRIMARY KEY(user_id,source,event_id)
+);

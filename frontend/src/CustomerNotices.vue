@@ -1,0 +1,57 @@
+<script setup>
+import { onMounted, ref } from 'vue'
+
+defineProps({ items: { type: Array, required: true }, loading: Boolean, error: String, saving: Boolean })
+const emit = defineEmits(['close', 'refresh', 'read', 'order'])
+const view = ref(null)
+onMounted(() => view.value.showModal())
+const label = n => n.source === 'renewal'
+  ? (n.status === 'Approved' ? '续租已批准' : '续租已拒绝')
+  : (n.status === 'Approved' ? '节点已交付' : '租赁申请已拒绝')
+const date = v => {
+  const d = new Date(v)
+  return Number.isFinite(+d) ? d.toLocaleString('zh-CN', { hour12: false }) : '时间未记录'
+}
+</script>
+
+<template>
+  <dialog ref="view" class="inbox" aria-labelledby="inbox-title" @close="emit('close')">
+    <header>
+      <div><h2 id="inbox-title">站内通知</h2><p>最近 30 天的工单变化，最多显示 50 条。</p></div>
+      <button type="button" autofocus @click="view.close()">关闭</button>
+    </header>
+    <p v-if="error" role="alert" class="inbox-error">{{ error }} <button type="button" :disabled="loading || saving" @click="emit('refresh')">重试</button></p>
+    <p v-if="loading && !items.length" role="status">正在读取通知…</p>
+    <p v-else-if="!items.length && !error">暂时没有新的工单通知。</p>
+    <ul v-if="items.length" class="inbox-list">
+      <li v-for="n in items" :key="n.source + ':' + n.event_id">
+        <div class="inbox-line"><strong>{{ label(n) }}</strong><span v-if="!n.read_at" class="inbox-unread">未读</span><time :datetime="n.at">{{ date(n.at) }}</time></div>
+        <p>工单 #{{ n.application_id }} · {{ n.server_name || '算力节点' }}</p>
+        <div class="inbox-actions">
+          <button type="button" @click="emit('order', n)">查看工单时间线</button>
+          <button v-if="!n.read_at" type="button" :disabled="saving || loading" @click="emit('read', n)">标为已读</button>
+          <span v-else>已读</span>
+        </div>
+      </li>
+    </ul>
+  </dialog>
+</template>
+
+<style scoped>
+.inbox { box-sizing:border-box; width:min(680px, calc(100% - 24px)); max-height:86dvh; padding:clamp(16px,4vw,24px); border:1px solid #dce2eb; border-radius:14px; color:#17233a; background:white; font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif; box-shadow:0 14px 45px #14233d4a; overflow-wrap:anywhere; }
+.inbox::backdrop { background:#15233a88; }
+.inbox header,.inbox-line,.inbox-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px 10px; }
+.inbox header { justify-content:space-between; }
+.inbox h2 { margin:0; font-size:24px; }
+.inbox p { color:#53617a; font-size:13px; margin:6px 0; }
+.inbox time { margin-left:auto; color:#53617a; font-size:12px; }
+.inbox button { font:650 13px/1.4 system-ui,sans-serif; padding:7px 11px; background:white; color:#25477b; border:1px solid #c7d5e9; border-radius:7px; cursor:pointer; }
+.inbox button:disabled { opacity:.55; cursor:not-allowed; }
+.inbox button:focus-visible { outline:2px solid #3768dc; outline-offset:2px; }
+.inbox-list { list-style:none; margin:16px 0 0; padding:0; }
+.inbox-list li { border-top:1px solid #dce2eb; padding:12px 0; }
+.inbox-unread { background:#edf2ff; color:#244477; border-radius:99px; padding:2px 7px; font-size:12px; font-weight:700; }
+.inbox-actions { margin-top:9px; color:#53617a; font-size:12px; }
+.inbox .inbox-error { color:#991b1b; }
+@media(max-width:380px) { .inbox time { width:100%; margin-left:0; } }
+</style>

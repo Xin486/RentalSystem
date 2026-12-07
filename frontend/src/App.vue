@@ -10,6 +10,10 @@
           {{ currentUser.username }} 
           <span class="role-tag">{{ currentUser.role === 'admin' ? '管理员' : '普通用户' }}</span>
         </span>
+        <button v-if="currentUser.role === 'user'" type="button" class="logout-btn-top inbox-toggle" aria-haspopup="dialog"
+          :aria-label="noticeUnread ? '站内通知，' + noticeUnread + ' 条未读' : '站内通知'" @click="openNotices">
+          通知 <span v-if="noticeUnread" aria-hidden="true">{{ noticeUnread }}</span>
+        </button>
         <button class="logout-btn-top" @click="logout">退出登录</button>
       </div>
     </header>
@@ -397,6 +401,8 @@
         :loading="timeline.loading" :error="timeline.error" :more="timeline.more"
         @close="timeline = null" @page="loadTimelinePage" />
       <OrderQuote v-if="quoteOrder" :order="quoteOrder" @close="quoteOrder = null" />
+      <CustomerNotices v-if="inboxOpen" :items="noticeItems" :loading="noticeLoading" :error="noticeError" :saving="noticeSaving"
+        @close="inboxOpen = false" @refresh="refreshNotices" @read="markNoticeRead" @order="viewNoticeOrder" />
     </Teleport>
 
     <footer class="app-footer glass-panel-bottom" v-if="globalSettings.copyright">
@@ -406,9 +412,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import OrderTimeline from './OrderTimeline.vue'
 import OrderQuote from './OrderQuote.vue'
+import CustomerNotices from './CustomerNotices.vue'
 import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
 const vFocus = { mounted: element => element.focus({ preventScroll: true }) }
@@ -431,6 +438,13 @@ const renewalDraft = ref({ months: 1, note: '' })
 const renewMonthsValid = computed(() => Number.isInteger(renewalDraft.value.months) && renewalDraft.value.months >= 1 && renewalDraft.value.months <= 12)
 const timeline = ref(null)
 const quoteOrder = ref(null)
+const inboxOpen = ref(false)
+const noticeItems = ref([])
+const noticeUnread = ref(0)
+const noticeLoading = ref(false)
+const noticeSaving = ref(false)
+const noticeError = ref('')
+let noticeSession = 0
 const timelinePageSize = 20
 const renewalQueue = ref([])
 const renewalStatusFilter = ref('Pending')
@@ -488,6 +502,9 @@ const estimate = computed(() => {
 const clearSession = () => {
   sessionStorage.removeItem('rental.session')
   currentUser.value = null
+  noticeSession++
+  inboxOpen.value = false; noticeItems.value = []; noticeUnread.value = 0
+  noticeLoading.value = false; noticeSaving.value = false; noticeError.value = ''
   servers.value = []
   chosen.value = []; detail.value = null; showComparison.value = false; resetCatalog()
   myApplications.value = []
@@ -585,6 +602,7 @@ const handleAuth = () => run(async () => {
   clientTab.value = 'portal'
   adminTab.value = 'dashboard'
   if (data.user.role === 'admin') await fetchAdminData()
+  else await refreshNotices()
 })
 const logout = () => run(async () => {
   try { await api('/logout', { method: 'POST' }) }
@@ -645,6 +663,42 @@ const loadTimelinePage = async (page) => {
 // Keep only application snapshot fields in the print preview. No catalog or billing request.
 const openQuote = ({ id, server_name, price_cents, duration_months, quoted_total, created_at }) => {
   quoteOrder.value = { id, server_name, price_cents, duration_months, quoted_total, created_at }
+}
+const refreshNotices = async () => {
+  if (currentUser.value?.role !== 'user' || noticeLoading.value) return
+  const session = noticeSession
+  noticeLoading.value = true
+  noticeError.value = ''
+  try {
+    const data = await api('/me/notices')
+    if (session !== noticeSession) return
+    noticeItems.value = data.items
+    noticeUnread.value = data.unread
+  } catch (e) {
+    if (session === noticeSession) noticeError.value = e instanceof TypeError ? '无法读取通知，请重试。' : e.message
+  } finally {
+    if (session === noticeSession) noticeLoading.value = false
+  }
+}
+const openNotices = () => { inboxOpen.value = true; refreshNotices() }
+const markNoticeRead = async n => {
+  if (noticeSaving.value || noticeLoading.value || n.read_at) return
+  const session = noticeSession
+  noticeSaving.value = true
+  noticeError.value = ''
+  try {
+    await api('/me/notices/' + n.source + '/' + n.event_id + '/read', { method: 'POST' })
+    if (session === noticeSession) await refreshNotices()
+  } catch (e) {
+    if (session === noticeSession) noticeError.value = e instanceof TypeError ? '标记失败，请重试。' : e.message
+  } finally {
+    if (session === noticeSession) noticeSaving.value = false
+  }
+}
+const viewNoticeOrder = async n => {
+  inboxOpen.value = false
+  await nextTick()
+  if (currentUser.value?.role === 'user') openTimeline(n.application_id, n.server_name)
 }
 const openTimeline = (id, name) => {
   const scope = currentUser.value?.role === 'admin' ? 'admin' : 'me'
@@ -745,6 +799,7 @@ onMounted(() => run(async () => {
   await fetchGlobalSettings()
   if (sessionStorage.getItem('rental.session')) {
     currentUser.value = await api('/me')
+    if (currentUser.value?.role === 'user') await refreshNotices()
     if (currentUser.value.role === 'admin') await fetchAdminData()
   }
 }))

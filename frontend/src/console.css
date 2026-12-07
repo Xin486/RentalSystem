@@ -183,3 +183,7 @@
 }
 
 .timeline-link { margin: 7px 6px 0 0; }
+
+.inbox-toggle { padding-inline:9px; }
+.inbox-toggle span { display:inline-block; min-width:1em; text-align:center; margin-left:3px; padding:1px 4px; font-size:11px; line-height:1.4; color:white; border-radius:99px; background:#244bc0; }
+@media (max-width:610px) { .nav-links { flex-wrap:wrap; justify-content:flex-end; } }

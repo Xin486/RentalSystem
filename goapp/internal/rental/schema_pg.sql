@@ -74,3 +74,12 @@ CREATE OR REPLACE FUNCTION lease_expiry(s TEXT, n INTEGER) RETURNS TEXT
 LANGUAGE SQL IMMUTABLE STRICT RETURN
 CASE WHEN s ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00$'
 THEN to_char(s::timestamp + make_interval(months => n), 'YYYY-MM-DD"T"HH24:MI:SS') || '+00:00' ELSE NULL END;
+
+-- Per-customer acknowledgements for projected notices; no new business events or backfill.
+CREATE TABLE IF NOT EXISTS notice_reads (
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK(source IN ('order','renewal')),
+    event_id BIGINT NOT NULL,
+    read_at TEXT NOT NULL,
+    PRIMARY KEY(user_id,source,event_id)
+);
