@@ -279,12 +279,16 @@
           <h2 class="page-title">{{ t('资源调度与审批中心') }}</h2>
           <div class="tools-row"><label>{{ t('工单状态') }} <select :aria-label="t('工单状态')" v-model="statusFilter" class="flat-input glass-input" @change="changeStatusFilter"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label><label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="adminRentFilter" class="flat-input glass-input" @change="changeRentFilter"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label></div>
           <div class="tools-row order-export">
-            <label>{{ t('申请日期从') }} <input v-model="createdFrom" type="date" class="flat-input glass-input" @change="loadAdminData()"></label>
-            <label>{{ t('申请日期至') }} <input v-model="createdTo" type="date" class="flat-input glass-input" @change="loadAdminData()"></label>
-            <button class="cancel-btn" :disabled="busy" @click="downloadOrders">{{ t('导出筛选工单 CSV') }}</button>
+            <label>{{ t('申请日期从') }} <input v-model="createdFrom" type="date" class="flat-input glass-input" :disabled="busy" :aria-invalid="invalidAdminDates" @change="loadAdminData()"></label>
+            <label>{{ t('申请日期至') }} <input v-model="createdTo" type="date" class="flat-input glass-input" :disabled="busy" :aria-invalid="invalidAdminDates" @change="loadAdminData()"></label>
+            <button type="button" class="cancel-btn" :disabled="busy" @click="setAdminDates(7)">{{ t('最近 7 天') }}</button>
+            <button type="button" class="cancel-btn" :disabled="busy" @click="setAdminDates(30)">{{ t('最近 30 天') }}</button>
+            <button v-if="createdFrom || createdTo" type="button" class="cancel-btn" :disabled="busy" @click="setAdminDates(0)">{{ t('清除日期') }}</button>
+            <button type="button" class="cancel-btn" :disabled="busy || invalidAdminDates" @click="downloadOrders">{{ t('导出筛选工单 CSV') }}</button>
             <small>{{ t('日期按北京时间；导出符合筛选的所有页面，最多 5000 条。') }}</small>
           </div>
-          <div class="table-container glass-card">
+          <p v-if="invalidAdminDates" role="alert" class="message-error">{{ t('开始日期不能晚于结束日期') }}</p>
+          <div v-if="!invalidAdminDates" class="table-container glass-card">
             <table class="data-table">
               <thead><tr><th>{{ t('申请方') }}</th><th>{{ t('需求机型') }}</th><th>{{ t('周期') }}</th><th>{{ t('当前状态') }}</th><th>{{ t('操作调度') }}</th></tr></thead>
               <tbody>
@@ -314,7 +318,7 @@
               </tbody>
             </table>
           </div>
-          <div class="tools-row" v-if="adminPage || allApplications.length === pageSize"><button class="cancel-btn" @click="loadAdminData(adminPage - 1)" :disabled="!adminPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: adminPage + 1 }) }}</span><button class="cancel-btn" @click="loadAdminData(adminPage + 1)" :disabled="allApplications.length < pageSize || busy">{{ t('下一页') }}</button></div>
+          <div class="tools-row" v-if="!invalidAdminDates && (adminPage || allApplications.length === pageSize)"><button class="cancel-btn" @click="loadAdminData(adminPage - 1)" :disabled="!adminPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: adminPage + 1 }) }}</span><button class="cancel-btn" @click="loadAdminData(adminPage + 1)" :disabled="allApplications.length < pageSize || busy">{{ t('下一页') }}</button></div>
         </div>
 
         <div v-if="adminTab === 'renewals'" class="apps-tab fade-in">
@@ -463,6 +467,7 @@
 </template>
 
 <script setup>
+import { recentBeijingDates } from './beijingDates.mjs'
 import { t, monthsText, language, setLanguage, serviceMessage } from './i18n.js'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import OrderTimeline from './OrderTimeline.vue'
@@ -526,6 +531,7 @@ const showComparison = ref(false)
 const statusFilter = ref('')
 const createdFrom = ref('')
 const createdTo = ref('')
+const invalidAdminDates = computed(() => Boolean(createdFrom.value && createdTo.value && createdFrom.value > createdTo.value))
 const myRentFilter = ref('')
 const myStatusFilter = ref('')
 const myHasMore = ref(false)
@@ -663,7 +669,15 @@ const fetchAdminData = async (page = 0) => {
   allApplications.value = entries
   adminPage.value = page
 }
-const loadAdminData = (page = 0) => run(() => fetchAdminData(page))
+const loadAdminData = (page = 0) => {
+  if (!invalidAdminDates.value) return run(() => fetchAdminData(page))
+}
+const setAdminDates = days => {
+  const dates = days ? recentBeijingDates(days) : {from:'', to:''}
+  createdFrom.value = dates.from
+  createdTo.value = dates.to
+  loadAdminData()
+}
 const changeStatusFilter = () => {
   if (statusFilter.value !== 'Approved') adminRentFilter.value = ''
   loadAdminData()

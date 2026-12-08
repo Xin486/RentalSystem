@@ -1,5 +1,8 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "最近 7 天": "Last 7 days",
+  "最近 30 天": "Last 30 days",
+  "清除日期": "Clear dates",
   "记录状态": "Record status",
   "没有符合筛选的申请": "No applications match these filters",
   "管理员": "Administrator",

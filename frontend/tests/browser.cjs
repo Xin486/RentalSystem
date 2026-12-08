@@ -264,6 +264,15 @@ async function main() {
     await p.getByLabel('界面语言',{exact:true}).selectOption('en')
     await p.getByRole('heading',{name:'Order management',exact:true}).waitFor()
     await p.getByLabel('Order status',{exact:true}).selectOption('Completed')
+    await p.getByRole('button',{name:'Last 7 days',exact:true}).click()
+    const dates = p.locator('.order-export input[type=date]')
+    const endDate = await dates.nth(1).inputValue()
+    assert.equal(Date.parse(endDate) - Date.parse(await dates.nth(0).inputValue()), 6 * 86400000)
+    await dates.nth(0).fill('2099-01-01')
+    await p.locator('.apps-tab [role=alert]').waitFor()
+    assert.equal(await p.getByRole('button',{name:'Export filtered orders CSV',exact:true}).isDisabled(),true)
+    await p.getByRole('button',{name:'Clear dates',exact:true}).click()
+    assert.equal(await dates.nth(0).inputValue(),'')
     const [ordersFile] = await Promise.all([
       p.waitForEvent('download'), p.getByRole('button',{name:'Export filtered orders CSV',exact:true}).click(),
     ])
