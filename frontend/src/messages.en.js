@@ -1,5 +1,7 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "后台导航": "Admin navigation",
+  "查看待审批工单": "View pending orders",
   "最近 7 天": "Last 7 days",
   "最近 30 天": "Last 30 days",
   "清除日期": "Clear dates",

@@ -242,15 +242,15 @@
     </Teleport>
 
     <div v-if="currentUser && currentUser.role === 'admin'" class="admin-dashboard-layout content-layer">
-      <aside class="admin-sidebar">
+      <nav class="admin-sidebar" :aria-label="t('后台导航')">
         <ul class="admin-menu">
-          <li :class="{ active: adminTab === 'dashboard' }" @click="switchAdminTab('dashboard')"><span class="menu-icon">📊</span> {{ t('数据看板') }}</li>
-          <li :class="{ active: adminTab === 'applications' }" @click="switchAdminTab('applications')"><span class="menu-icon">📋</span> {{ t('工单审批') }}</li>
-          <li :class="{ active: adminTab === 'renewals' }" @click="switchAdminTab('renewals')"><span class="menu-icon">🗓</span> {{ t('续租审批') }}</li>
-          <li :class="{ active: adminTab === 'products' }" @click="switchAdminTab('products')"><span class="menu-icon">📦</span> {{ t('节点商品管理') }}</li>
-          <li :class="{ active: adminTab === 'settings' }" @click="switchAdminTab('settings')"><span class="menu-icon">⚙️</span> {{ t('平台客制化') }}</li>
+          <li v-for="item in adminSections" :key="item.key">
+            <button type="button" :class="{ active: adminTab === item.key }" :aria-current="adminTab === item.key ? 'page' : undefined" :disabled="busy" @click="switchAdminTab(item.key)">
+              <span class="menu-icon" aria-hidden="true">{{ item.icon }}</span> {{ item.label }}
+            </button>
+          </li>
         </ul>
-      </aside>
+      </nav>
       
       <main class="admin-content">
         <div v-if="adminTab === 'dashboard'" class="dashboard-tab fade-in">
@@ -267,8 +267,9 @@
             </div>
           </div>
           <div class="tools-row">
-            <button class="cancel-btn" @click="openRentQueue('due_soon')">{{ t('30 天内到期：') }}{{ stats.due_soon ?? 0 }}</button>
-            <button class="cancel-btn" @click="openRentQueue('expired')">{{ t('已到期未结单：') }}{{ stats.expired ?? 0 }}</button>
+            <button type="button" class="cancel-btn" :disabled="busy" @click="openPendingOrders">{{ t('查看待审批工单') }}</button>
+            <button class="cancel-btn" :disabled="busy" @click="openRentQueue('due_soon')">{{ t('30 天内到期：') }}{{ stats.due_soon ?? 0 }}</button>
+            <button class="cancel-btn" :disabled="busy" @click="openRentQueue('expired')">{{ t('已到期未结单：') }}{{ stats.expired ?? 0 }}</button>
             <button class="cancel-btn" @click="switchAdminTab('renewals')">{{ t('待审续租：') }}{{ stats.pending_renewals ?? 0 }}</button>
           </div>
           <p>{{ t('到期仅提示，不会自动回收资源或释放库存。') }}</p>
@@ -536,6 +537,13 @@ const myRentFilter = ref('')
 const myStatusFilter = ref('')
 const myHasMore = ref(false)
 const adminRentFilter = ref('')
+const adminSections = computed(() => [
+  {key:'dashboard', icon:'📊', label:t('数据看板')},
+  {key:'applications', icon:'📋', label:t('工单审批')},
+  {key:'renewals', icon:'🗓', label:t('续租审批')},
+  {key:'products', icon:'📦', label:t('节点商品管理')},
+  {key:'settings', icon:'⚙️', label:t('平台客制化')},
+])
 const myPage = ref(0)
 const adminPage = ref(0)
 const pageSize = 25
@@ -684,6 +692,12 @@ const changeStatusFilter = () => {
 }
 const changeRentFilter = () => {
   if (adminRentFilter.value) statusFilter.value = 'Approved'
+  loadAdminData()
+}
+const openPendingOrders = () => {
+  adminTab.value = 'applications'
+  createdFrom.value = ''; createdTo.value = ''; adminRentFilter.value = ''
+  statusFilter.value = 'Pending'
   loadAdminData()
 }
 const openRentQueue = window => {
@@ -1012,9 +1026,12 @@ onMounted(() => run(async () => {
 .admin-dashboard-layout { display: flex; flex-grow: 1; }
 .admin-sidebar { width: 240px; padding: 24px 0; background: transparent; }
 .admin-menu { list-style: none; padding: 0; margin: 0;}
-.admin-menu li { margin: 8px 16px; padding: 12px 20px; border-radius: 12px; cursor: pointer; color: #4b5563; font-weight: 600; display: flex; align-items: center; gap: 12px; transition: 0.3s;}
-.admin-menu li:hover { background: rgba(255,255,255,0.6); transform: translateX(4px); }
-.admin-menu li.active { background: rgba(255,255,255,0.95); color: #4f46e5; box-shadow: 0 4px 12px rgba(0,0,0,0.04); }
+.admin-menu li { margin: 8px 16px; }
+.admin-menu button { width: 100%; padding: 12px 16px; border: 0; border-radius: 12px; background: transparent; color: #4b5563; font: inherit; font-weight: 600; display: flex; align-items: center; gap: 10px; cursor: pointer; text-align: left; }
+.admin-menu button:disabled { cursor: wait; }
+.admin-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.admin-menu button:not(:disabled):hover { background: #f1f5f9; }
+.admin-menu button.active { background: #eef2ff; color: #4338ca; }
 .admin-content { flex-grow: 1; padding: 40px; overflow-y: auto;}
 .page-title { margin: 0 0 24px 0; font-size: 26px; color: #111827; font-weight: 800;}
 

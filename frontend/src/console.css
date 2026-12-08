@@ -124,8 +124,8 @@
 .auth-header { text-align: left; }
 .toggle-text { color: var(--accent); }
 .admin-sidebar { background: #eef1f6; border-right: 1px solid var(--line); flex-shrink: 0; }
-.admin-menu li { border-radius: 7px; }
-.admin-menu li.active { color: var(--accent); box-shadow: none; }
+.admin-menu button { border-radius: 7px; }
+.admin-menu button.active { color: var(--accent); box-shadow: none; }
 .admin-content { min-width: 0; }
 .stats-grid { flex-wrap: wrap; }
 .stat-card { min-width: 110px; }
@@ -160,7 +160,8 @@
   .my-apps-container { padding: 0; }
   .my-app-card { padding: 15px; }
   .admin-sidebar { border-right: 0; border-bottom: 1px solid var(--line); padding: 4px; }
-  .admin-menu li { margin: 2px; padding: 6px; }
+  .admin-menu li { margin: 2px; }
+  .admin-menu button { padding: 8px; min-height: 38px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fade-in { animation: none; }
