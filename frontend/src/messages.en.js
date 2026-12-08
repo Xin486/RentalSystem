@@ -1,5 +1,14 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "从选择机型到交付续租，一个工作台就够了。": "One workspace to choose, receive, and renew your compute.",
+  "更多筛选": "More filters",
+  "运营工作台": "Operations workspace",
+  "日期与导出": "Dates and export",
+  "准备交付": "Prepare delivery",
+  "补充规格与说明": "Optional specs and description",
+  "GPU、存储和防护可在下方补充。": "Add GPU, storage, and protection details below.",
+  "填写节点对外提供的网络带宽。": "Enter the network bandwidth available to customers.",
+  "修改密码": "Change password",
   "收藏机型": "Save model",
   "仅看收藏": "Saved models only",
   "可取消收藏筛选查看全部机型，或调整其他条件。": "Turn off the saved-model filter or adjust your other filters.",

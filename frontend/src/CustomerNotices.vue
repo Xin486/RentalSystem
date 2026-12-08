@@ -39,20 +39,20 @@ const date = v => {
 </template>
 
 <style scoped>
-.inbox { box-sizing:border-box; width:min(680px, calc(100% - 24px)); max-height:86dvh; padding:clamp(16px,4vw,24px); border:1px solid #dce2eb; border-radius:14px; color:#17233a; background:white; font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif; box-shadow:0 14px 45px #14233d4a; overflow-wrap:anywhere; }
-.inbox::backdrop { background:#15233a88; }
+.inbox { box-sizing:border-box; width:min(680px, calc(100% - 24px)); max-height:86dvh; padding:clamp(16px,4vw,24px); border:1px solid var(--stroke); border-radius:14px; color:var(--ink); background:white; font-family:inherit; box-shadow:0 14px 45px #10271c24; overflow-wrap:anywhere; }
+.inbox::backdrop { background:#142b22a0; }
 .inbox header,.inbox-line,.inbox-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px 10px; }
 .inbox header { justify-content:space-between; }
 .inbox h2 { margin:0; font-size:24px; }
-.inbox p { color:#53617a; font-size:13px; margin:6px 0; }
-.inbox time { margin-left:auto; color:#53617a; font-size:12px; }
-.inbox button { font:650 13px/1.4 system-ui,sans-serif; padding:7px 11px; background:white; color:#25477b; border:1px solid #c7d5e9; border-radius:7px; cursor:pointer; }
+.inbox p { color:var(--muted); font-size:13px; margin:6px 0; }
+.inbox time { margin-left:auto; color:var(--muted); font-size:12px; }
+.inbox button { font:inherit; font-size:.875rem; font-weight:650; padding:7px 11px; background:white; color:var(--accent-dark); border:1px solid var(--stroke); border-radius:7px; cursor:pointer; }
 .inbox button:disabled { opacity:.55; cursor:not-allowed; }
-.inbox button:focus-visible { outline:2px solid #3768dc; outline-offset:2px; }
+.inbox button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .inbox-list { list-style:none; margin:16px 0 0; padding:0; }
-.inbox-list li { border-top:1px solid #dce2eb; padding:12px 0; }
-.inbox-unread { background:#edf2ff; color:#244477; border-radius:99px; padding:2px 7px; font-size:12px; font-weight:700; }
-.inbox-actions { margin-top:9px; color:#53617a; font-size:12px; }
+.inbox-list li { border-top:1px solid var(--stroke); padding:12px 0; }
+.inbox-unread { background:var(--accent-soft); color:var(--accent-dark); border-radius:99px; padding:2px 7px; font-size:12px; font-weight:700; }
+.inbox-actions { margin-top:9px; color:var(--muted); font-size:12px; }
 .inbox .inbox-error { color:#991b1b; }
 @media(max-width:380px) { .inbox time { width:100%; margin-left:0; } }
 </style>
