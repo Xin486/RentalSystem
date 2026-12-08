@@ -1,5 +1,8 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "收藏机型": "Save model",
+  "仅看收藏": "Saved models only",
+  "可取消收藏筛选查看全部机型，或调整其他条件。": "Turn off the saved-model filter or adjust your other filters.",
   "后台导航": "Admin navigation",
   "查看待审批工单": "View pending orders",
   "最近 7 天": "Last 7 days",

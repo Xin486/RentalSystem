@@ -66,6 +66,10 @@
 .market-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 13px; }
 .market-card { display: flex; flex-direction: column; min-width: 0; padding: 16px; background: #fff; border: 1px solid var(--line); border-radius: 11px; transition: border-color .16s ease; }
 .market-card:focus-within { border-color: #7894d6; }
+.machine-availability { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.machine-favorite { width: 36px; min-height: 36px; padding: 0; border: 1px solid #c9d7ec; border-radius: 8px; background: #fff; color: #475a79; cursor: pointer; font-size: 20px; line-height: 1; }
+.machine-favorite[aria-pressed="true"] { color: #8a5206; background: #fff5de; border-color: #cfaa60; }
+.machine-favorite:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .machine-topline { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .machine-kind { display: inline-flex; align-items: center; gap: 7px; color: #304778; font-size: 12px; font-weight: 700; }
 .machine-kind svg { width: 26px; height: 26px; padding: 3px; border-radius: 7px; background: #edf2ff; }

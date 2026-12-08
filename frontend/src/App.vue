@@ -103,6 +103,7 @@
             <label>{{ t('单卡显存 ≥ GB') }}<input v-model.number="catalog.minVram" type="number" min="0" inputmode="numeric" :placeholder="t('不限')" :aria-label="t('最低单卡显存')"></label>
             <label>{{ t('月预算 ≤ ¥') }}<input v-model.number="catalog.maxPrice" type="number" min="0" step="0.01" inputmode="decimal" :placeholder="t('不限')" :aria-label="t('最高月预算')"></label>
             <label class="market-checkbox"><input v-model="catalog.available" type="checkbox"> {{ t('仅看可交付') }}</label>
+            <label class="market-checkbox"><input v-model="onlyFavorites" type="checkbox"> {{ t('仅看收藏') }}</label>
           </aside>
           <div class="market-results">
             <div class="market-result-head"><h2>{{ t('可租机型') }} <span aria-live="polite">{{ t('{n} 项结果', { n: filteredServers.length }) }}</span></h2>
@@ -115,7 +116,10 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7zM10 10h4v4h-4zM9 4v3m6-3v3m-6 10v3m6-3v3M4 9h3m-3 6h3m10-6h3m-3 6h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
                     {{ server.gpu?.trim() ? t('GPU 节点') : t('CPU 节点') }}
                   </div>
-                  <span :class="['stock-pill', { 'stock-wait': !server.available }]">{{ server.available ? t('可交付 {n} 台', { n: server.available }) : t('候补') }}</span>
+                  <div class="machine-availability">
+                    <span :class="['stock-pill', { 'stock-wait': !server.available }]">{{ server.available ? t('可交付 {n} 台', { n: server.available }) : t('候补') }}</span>
+                    <button class="machine-favorite" type="button" :aria-label="t('收藏机型')" :title="t('收藏机型')" :aria-pressed="favoriteIds.includes(server.id)" @click="toggleFavorite(server.id)"><span aria-hidden="true">{{ favoriteIds.includes(server.id) ? '★' : '☆' }}</span></button>
+                  </div>
                 </div>
                 <div class="market-card-heading">
                   <div class="machine-region">{{ server.region || t('机房未标注') }}</div>
@@ -139,7 +143,7 @@
                 </div>
               </article>
             </div>
-            <div v-if="!filteredServers.length" class="market-empty"><strong>{{ t('没有匹配机型') }}</strong><p>{{ t('可以调整显存、预算或地区，也可以清空全部条件。') }}</p><button type="button" @click="resetCatalog">{{ t('清空筛选') }}</button></div>
+            <div v-if="!filteredServers.length" class="market-empty"><strong>{{ t('没有匹配机型') }}</strong><p>{{ onlyFavorites ? t('可取消收藏筛选查看全部机型，或调整其他条件。') : t('可以调整显存、预算或地区，也可以清空全部条件。') }}</p><button type="button" @click="resetCatalog">{{ t('清空筛选') }}</button></div>
           </div>
         </div>
 
@@ -470,7 +474,7 @@
 <script setup>
 import { recentBeijingDates } from './beijingDates.mjs'
 import { t, monthsText, language, setLanguage, serviceMessage } from './i18n.js'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import OrderTimeline from './OrderTimeline.vue'
 import OrderQuote from './OrderQuote.vue'
 import CustomerNotices from './CustomerNotices.vue'
@@ -553,10 +557,33 @@ const error = ref('')
 const labels = computed(() => ({ Pending: t('待审批'), Approved: t('已交付'), Rejected: t('已拒绝'), Cancelled: t('已撤回'), Completed: t('已结单') }))
 const leaseLabels = computed(() => ({ active: t('租期内'), due_soon: t('即将到期'), expired: t('已到期') }))
 const formatExpiry = value => new Date(value).toLocaleString(language.value, { hour12: false })
-const filteredServers = computed(() => catalogResults(servers.value, catalog.value))
+const favoriteIds = ref([])
+const onlyFavorites = ref(false)
+const favoriteKey = computed(() => {
+  const user = currentUser.value
+  return user?.role === 'user' && Number.isSafeInteger(user.id)
+    ? 'rental.favorites.v1:' + user.id + ':' + user.username : ''
+})
+watch(favoriteKey, key => {
+  onlyFavorites.value = false
+  try {
+    const saved = key ? JSON.parse(localStorage.getItem(key)) : null
+    favoriteIds.value = Array.isArray(saved)
+      ? [...new Set(saved.filter(id => Number.isSafeInteger(id) && id > 0))] : []
+  } catch { favoriteIds.value = [] }
+}, {immediate:true, flush:'sync'})
+const toggleFavorite = id => {
+  if (!favoriteKey.value) return
+  favoriteIds.value = favoriteIds.value.includes(id) ? favoriteIds.value.filter(item => item !== id) : [...favoriteIds.value, id]
+  try { localStorage.setItem(favoriteKey.value, JSON.stringify(favoriteIds.value)) } catch { /* memory fallback */ }
+}
+const filteredServers = computed(() => catalogResults(
+  onlyFavorites.value ? servers.value.filter(item => favoriteIds.value.includes(item.id)) : servers.value,
+  catalog.value,
+))
 const availableModels = computed(() => servers.value.filter(item => item.available > 0).length)
 const regions = computed(() => [...new Set(servers.value.map(item => item.region).filter(Boolean))].sort((a,b) => a.localeCompare(b,language.value)))
-const resetCatalog = () => { catalog.value = emptyCatalogFilters() }
+const resetCatalog = () => { catalog.value = emptyCatalogFilters(); onlyFavorites.value = false }
 const chosenServers = computed(() => chosen.value.map(id => servers.value.find(item => item.id === id)).filter(Boolean))
 const toggleCompare = (id) => {
   if (chosen.value.includes(id)) chosen.value = chosen.value.filter(item => item !== id)
