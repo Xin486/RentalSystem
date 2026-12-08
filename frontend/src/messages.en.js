@@ -1,5 +1,7 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "记录状态": "Record status",
+  "没有符合筛选的申请": "No applications match these filters",
   "管理员": "Administrator",
   "普通用户": "Customer",
   "站内通知，": "Notifications, ",

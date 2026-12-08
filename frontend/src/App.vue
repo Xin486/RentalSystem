@@ -167,8 +167,12 @@
 
       <section v-if="clientTab === 'my_apps'" class="my-apps-container fade-in">
         <header class="studio-heading orders-heading"><h2>{{ t('我的节点记录') }}</h2><p>{{ t('在这里查看申请状态、交付信息和续租。') }}</p></header>
-        <div class="tools-row"><label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="myRentFilter" class="flat-input glass-input" @change="loadMyApps()"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label></div>
-        <div class="app-list">
+        <div class="tools-row">
+          <label>{{ t('记录状态') }} <select :aria-label="t('记录状态')" v-model="myStatusFilter" class="flat-input glass-input" :disabled="busy" @change="changeMyStatus"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label>
+          <label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="myRentFilter" class="flat-input glass-input" :disabled="busy" @change="changeMyRent"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label>
+          <button v-if="myStatusFilter || myRentFilter" type="button" class="cancel-btn" :disabled="busy" @click="resetMyFilters">{{ t('清空筛选') }}</button>
+        </div>
+        <div class="app-list" :aria-busy="busy">
           <div v-for="app in myApplications" :key="app.id" class="my-app-card glass-card">
             <div class="app-head">
               <h3 class="app-title">{{ app.server_name || t('已下架的节点') }}</h3>
@@ -204,8 +208,8 @@
               <div class="success-title">{{ t('🎉 节点分配信息 (请妥善保管)') }}</div><pre>{{ app.assigned_info }}</pre>
             </div>
           </div>
-          <div class="tools-row" v-if="myPage || myApplications.length === pageSize"><button class="cancel-btn" @click="loadMyApps(myPage - 1)" :disabled="!myPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: myPage + 1 }) }}</span><button class="cancel-btn" @click="loadMyApps(myPage + 1)" :disabled="myApplications.length < pageSize || busy">{{ t('下一页') }}</button></div>
-          <div v-if="myApplications.length === 0" class="empty-state"><span class="empty-icon">📭</span><p>{{ t('暂无申请记录') }}</p></div>
+          <div class="tools-row" v-if="myPage || myHasMore"><button class="cancel-btn" @click="loadMyApps(myPage - 1)" :disabled="!myPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: myPage + 1 }) }}</span><button class="cancel-btn" @click="loadMyApps(myPage + 1)" :disabled="!myHasMore || busy">{{ t('下一页') }}</button></div>
+          <div v-if="!busy && myApplications.length === 0" class="empty-state" role="status"><span class="empty-icon">📭</span><p>{{ myStatusFilter || myRentFilter ? t('没有符合筛选的申请') : t('暂无申请记录') }}</p></div>
         </div>
       </section>
     </div>
@@ -523,6 +527,8 @@ const statusFilter = ref('')
 const createdFrom = ref('')
 const createdTo = ref('')
 const myRentFilter = ref('')
+const myStatusFilter = ref('')
+const myHasMore = ref(false)
 const adminRentFilter = ref('')
 const myPage = ref(0)
 const adminPage = ref(0)
@@ -577,7 +583,7 @@ const clearSession = () => {
   myPage.value = 0
   adminPage.value = 0
   statusFilter.value = ''; createdFrom.value = ''; createdTo.value = ''
-  myRentFilter.value = ''
+  myRentFilter.value = ''; myStatusFilter.value = ''; myHasMore.value = false
   adminRentFilter.value = ''
   pwdForm.value = { old_password: '', new_password: '', confirm_password: '' }
 }
@@ -618,12 +624,28 @@ const fetchServerData = async () => {
 }
 const fetchServers = () => run(fetchServerData)
 const fetchMyData = async (page = 0) => {
-  const query = new URLSearchParams({ limit: pageSize, offset: page * pageSize })
+  const query = new URLSearchParams({ limit: pageSize + 1, offset: page * pageSize })
   if (myRentFilter.value) query.set('rental_window', myRentFilter.value)
-  myApplications.value = await api('/me/applications?' + query)
+  if (myStatusFilter.value) query.set('status', myStatusFilter.value)
+  const entries = await api('/me/applications?' + query)
+  if (!entries.length && page > 0) return fetchMyData(page - 1)
+  myApplications.value = entries.slice(0, pageSize)
+  myHasMore.value = entries.length > pageSize
   myPage.value = page
 }
 const loadMyApps = (page = 0) => run(() => fetchMyData(page))
+const changeMyStatus = () => {
+  if (myStatusFilter.value && myStatusFilter.value !== 'Approved') myRentFilter.value = ''
+  loadMyApps()
+}
+const changeMyRent = () => {
+  if (myRentFilter.value) myStatusFilter.value = 'Approved'
+  loadMyApps()
+}
+const resetMyFilters = () => {
+  myStatusFilter.value = ''; myRentFilter.value = ''
+  loadMyApps()
+}
 const adminOrderQuery = () => {
   const query = new URLSearchParams()
   if (createdFrom.value) query.set('created_from', createdFrom.value)
@@ -678,7 +700,7 @@ const submitApply = () => run(async () => {
   await api('/applications', { method: 'POST', body: { server_id: selectedServer.value.id, ...form.value } })
   showModal.value = false
   clientTab.value = 'my_apps'
-  myRentFilter.value = ''
+  myRentFilter.value = ''; myStatusFilter.value = ''
   await fetchMyData()
   notice.value = t('申请已提交，报价已保留，管理员审批后才会占用库存。')
 })
