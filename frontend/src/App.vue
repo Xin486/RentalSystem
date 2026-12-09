@@ -22,7 +22,7 @@
         </template>
       </div>
     </header>
-    <div v-if="(error || notice) && !showModal && !showServerAdminModal && !handoverOrder" :class="['message', { 'message-error': error }]" :role="error ? 'alert' : 'status'">{{ error || notice }}</div>
+    <div v-if="(error || notice) && !showModal && !showServerAdminModal && !handoverOrder && !orderDecision" :class="['message', { 'message-error': error }]" :role="error ? 'alert' : 'status'">{{ error || notice }}</div>
 
     <div v-if="!currentUser" class="auth-wrapper">
       <section class="auth-intro" aria-labelledby="signin-intro">
@@ -324,11 +324,11 @@
                   <td role="cell" :data-label="t('操作调度')" class="action-cell">
                     <div v-if="app.status === 'Pending'" class="action-buttons">
                       <button class="btn-pass" :disabled="busy" @click="handoverOrder = app">{{ t('准备交付') }}</button>
-                      <button class="btn-reject" :disabled="busy" @click="rejectApp(app.id)">{{ t('驳回') }}</button>
+                      <button class="btn-reject" :disabled="busy" @click="openOrderDecision(app, 'reject')">{{ t('驳回') }}</button>
                     </div>
                     <div v-else class="action-finished">
                       <span v-if="app.reason">{{ app.reason }}</span>
-                      <button v-if="app.status === 'Approved'" class="btn-reject" :disabled="busy" @click="completeApp(app.id)">{{ t('确认回收并结单') }}</button>
+                      <button v-if="app.status === 'Approved'" class="btn-reject" :disabled="busy" @click="openOrderDecision(app, 'complete')">{{ t('确认回收并结单') }}</button>
                     </div>
                     <button class="btn-edit" @click="openTimeline(app.id, app.server_name)">{{ t('查看工单时间线') }}</button>
                     <button class="btn-edit" @click="openQuote(app)">{{ t('查看报价单') }}</button>
@@ -507,6 +507,8 @@
           </form>
         </section>
       </div>
+      <OrderDecision v-if="orderDecision" :order="orderDecision.order" :mode="orderDecision.mode" :busy="busy" :error="error"
+        @close="orderDecision = null; error = ''" @decide="body => decide(orderDecision.order.id, body)" />
       <OrderTimeline v-if="timeline" :order="timeline" :events="timeline.events" :page="timeline.page"
         :loading="timeline.loading" :error="timeline.error" :more="timeline.more"
         @close="timeline = null" @page="loadTimelinePage" />
@@ -529,6 +531,7 @@ import OrderTimeline from './OrderTimeline.vue'
 import OrderQuote from './OrderQuote.vue'
 import CustomerNotices from './CustomerNotices.vue'
 import OrderLookup from './OrderLookup.vue'
+import OrderDecision from './OrderDecision.vue'
 import { filterInventory } from './inventoryFilters.mjs'
 import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
@@ -552,6 +555,8 @@ const stats = ref({ total: 0, pending: 0, approved: 0 })
 const allApplications = ref([])
 const approvalDrafts = ref({})
 const handoverOrder = ref(null)
+const orderDecision = ref(null)
+const openOrderDecision = (order, mode) => { error.value = ''; orderDecision.value = {order,mode} }
 const renewalFor = ref(null)
 const renewalDraft = ref({ months: 1, note: '' })
 const renewMonthsValid = computed(() => Number.isInteger(renewalDraft.value.months) && renewalDraft.value.months >= 1 && renewalDraft.value.months <= 12)
@@ -674,6 +679,7 @@ const clearSession = () => {
   allApplications.value = []
   approvalDrafts.value = {}
   handoverOrder.value = null
+  orderDecision.value = null
   renewalFor.value = null; timeline.value = null; quoteOrder.value = null; renewalQueue.value = []; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
   notice.value = ''
   error.value = ''
@@ -839,17 +845,11 @@ const decide = (id, body) => run(async () => {
   await api('/admin/applications/' + id, { method: 'PUT', body })
   delete approvalDrafts.value[id]
   if (handoverOrder.value?.id === id) handoverOrder.value = null
+  if (orderDecision.value?.order.id === id) orderDecision.value = null
   await fetchAdminData()
   notice.value = t('工单已更新。')
 })
 const approveApp = (id, info) => decide(id, { status: 'Approved', assigned_info: (info || '').trim() })
-const rejectApp = (id) => {
-  const reason = prompt(t('请填写让申请人看到的拒绝原因'))
-  if (reason?.trim()) decide(id, { status: 'Rejected', reason: reason.trim() })
-}
-const completeApp = (id) => {
-  if (confirm(t('请先确认实际资源已回收。结单后库存会释放，交付说明会清除。'))) decide(id, { status: 'Completed' })
-}
 const loadTimelinePage = async (page) => {
   const state = timeline.value
   if (!state || state.loading || !Number.isInteger(page) || page < 0) return

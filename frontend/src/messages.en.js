@@ -1,5 +1,10 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "驳回申请": "Reject application",
+  "回收确认": "Confirm reclamation",
+  "我已确认实际资源已回收": "I confirm the resource has been reclaimed",
+  "确认驳回": "Confirm rejection",
+  "释放库存并结单": "Release stock and close",
   "搜索机型或配置": "Search models or hardware",
   "展示与库存": "Listing and stock",
   "全部机型": "All models",
