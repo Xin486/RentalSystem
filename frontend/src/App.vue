@@ -160,21 +160,24 @@
 
         <div v-if="chosenServers.length" class="compare-tray" :aria-label="t('已选机型')">
           <div><strong>{{ t('已选') }} {{ chosenServers.length }} / 3</strong><span v-for="item in chosenServers" :key="item.id" class="compare-chip">{{ item.name }} <button :aria-label="t('移除 ') + item.name" @click="toggleCompare(item.id)">×</button></span></div>
-          <button type="button" @click="chosen = []; showComparison = false">{{ t('清空') }}</button><button type="button" class="market-primary" :disabled="chosenServers.length < 2" @click="showComparison = true">{{ t('对比规格') }}</button>
+          <button type="button" @click="chosen = []; showComparison = false">{{ t('清空') }}</button><button type="button" class="market-primary" :disabled="chosenServers.length < 2" @click="openComparison">{{ t('对比规格') }}</button>
         </div>
 
         <Teleport to="body">
           <div v-if="detail" class="modal-overlay" @click.self="detail = null"><section class="modal-content  market-dialog" role="dialog" aria-modal="true" :aria-label="t('机型详情')" @keydown.esc="detail = null">
             <header class="market-heading"><h2>{{ detail.name }}</h2><button v-focus type="button" @click="detail = null">{{ t('关闭') }}</button></header>
+            <div class="model-price-strip"><span>{{ t('整台月租') }}</span><strong>¥{{ formatMonthly(detail.price_monthly) }} <small>{{ t('/ 台 / 月') }}</small></strong><span :class="['stock-pill', { 'stock-wait': !detail.available }]">{{ detail.available ? t('可交付 {n} 台', { n: detail.available }) : t('候补') }}</span></div>
             <p>{{ detail.description || t('暂无额外说明。提交申请前可向管理员确认机房和系统环境。') }}</p>
-            <dl class="market-detail-grid"><div v-for="[label, format] in compareRows" :key="label"><dt>{{ label }}</dt><dd>{{ format(detail) }}</dd></div></dl>
+            <dl class="market-detail-grid"><div v-for="[label, format] in compareRows.slice(0,-2)" :key="label"><dt>{{ label }}</dt><dd>{{ format(detail) }}</dd></div></dl>
             <p>{{ t('此处为月租参考价，提交时计算租期总价，审批后才占用库存。') }}</p>
             <button class="market-primary" type="button" @click="openApplyModal(detail); detail = null">{{ t('申请此机型') }}</button>
           </section></div>
           <div v-if="showComparison" class="modal-overlay" @click.self="showComparison = false"><section class="modal-content  market-dialog compare-dialog" role="dialog" aria-modal="true" :aria-label="t('机型对比')" @keydown.esc="showComparison = false">
             <header class="market-heading"><h2>{{ t('机型对比') }}</h2><button v-focus type="button" @click="showComparison = false">{{ t('关闭') }}</button></header>
-            <div class="compare-table" tabindex="0" :aria-label="t('机型对比')"><table><thead><tr><th scope="col">{{ t('规格') }}</th><th v-for="item in chosenServers" :key="item.id" scope="col">{{ item.name }}</th></tr></thead>
-              <tbody><tr v-for="[label, format] in compareRows" :key="label"><th scope="row">{{ label }}</th><td v-for="item in chosenServers" :key="item.id">{{ format(item) }}</td></tr></tbody>
+            <div class="compare-controls"><label><input type="checkbox" v-model="differencesOnly"> {{ t('仅看不同规格') }}</label><p role="status">{{ t('{n} 项结果', { n: comparisonRows.length }) }}</p></div>
+            <p v-if="!comparisonRows.length" class="market-empty">{{ t('当前机型的展示规格没有差异。') }}</p>
+            <div v-else class="compare-table" tabindex="0" :aria-label="t('机型对比')"><table><thead><tr><th scope="col">{{ t('规格') }}</th><th v-for="item in chosenServers" :key="item.id" scope="col">{{ item.name }}</th></tr></thead>
+              <tbody><tr v-for="row in comparisonRows" :key="row.label" :class="{ 'compare-different': row.differs }"><th scope="row">{{ row.label }}</th><td v-for="(value, index) in row.values" :key="chosenServers[index].id">{{ value }}</td></tr></tbody>
             </table></div>
           </section></div>
         </Teleport>
@@ -595,6 +598,8 @@ const catalog = ref(emptyCatalogFilters())
 const chosen = ref([])
 const detail = ref(null)
 const showComparison = ref(false)
+const differencesOnly = ref(false)
+const openComparison = () => { differencesOnly.value = false; showComparison.value = true }
 const statusFilter = ref('')
 const createdFrom = ref('')
 const createdTo = ref('')
@@ -660,6 +665,10 @@ const compareRows = computed(() => [
   [t('存储'), i => i.storage || t('待确认')], [t('网络'), i => i.bandwidth], [t('地区'), i => i.region || t('待确认')],
   [t('库存'), i => i.available ? i.available + t(' 台可交付') : t('候补')], [t('月租'), i => '¥' + i.price_monthly + t(' / 台')],
  ])
+const comparisonRows = computed(() => compareRows.value.map(([label,format]) => {
+  const values = chosenServers.value.map(format)
+  return { label, values, differs: new Set(values).size > 1 }
+}).filter(row => !differencesOnly.value || row.differs))
 const estimate = computed(() => {
   const months = Number(form.value.duration_months)
   return selectedServer.value && Number.isInteger(months) && months >= 1 && months <= 36

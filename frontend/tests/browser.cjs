@@ -159,6 +159,13 @@ async function main() {
     const compare=p.getByRole('dialog',{name:'机型对比'})
     await compare.getByText('80 GB / 卡',{exact:true}).waitFor()
     await compare.getByText('¥899.00 / 台',{exact:true}).waitFor()
+    const allSpecs = await compare.locator('tbody tr').count()
+    await compare.getByLabel('仅看不同规格',{exact:true}).check()
+    assert.ok(await compare.locator('tbody tr').count() < allSpecs,'matching bandwidth should be hidden')
+    await compare.getByText('80 GB / 卡',{exact:true}).waitFor()
+    await p.setViewportSize({width:390,height:844})
+    assert.ok(await compare.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1))
+    await p.setViewportSize({width:1440,height:1000})
     if (preview) await p.screenshot({path:path.join(preview,'03-compare.png'),animations:'disabled'})
     await compare.getByRole('button',{name:'关闭',exact:true}).click()
     for (const width of [768, 390, 320]) {

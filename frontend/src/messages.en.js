@@ -1,5 +1,8 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "整台月租": "Whole node monthly rent",
+  "仅看不同规格": "Differences only",
+  "当前机型的展示规格没有差异。": "The selected models have identical displayed specifications.",
   "驳回申请": "Reject application",
   "回收确认": "Confirm reclamation",
   "我已确认实际资源已回收": "I confirm the resource has been reclaimed",
