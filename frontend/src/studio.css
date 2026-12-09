@@ -298,3 +298,8 @@ details .form-section { border: 0; }
 .market-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); }
 .market-grid:has(> :only-child) { grid-template-columns: minmax(0,min(100%,430px)); }
 :where(.machine-specs,.market-detail-grid,.order-facts) > :last-child:nth-child(odd) { grid-column: span 2; }
+
+.order-lookup { display:flex; flex-wrap:wrap; align-items:end; gap:8px; }
+.order-lookup .form-group { flex:0 1 13rem; }
+.order-lookup .cancel-btn { min-height:var(--control); }
+.lookup-error { color:var(--danger-text); }

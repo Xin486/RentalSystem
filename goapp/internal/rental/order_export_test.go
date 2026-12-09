@@ -34,6 +34,19 @@ func checkOrderExport(t *testing.T, s *Store, c requester, admin string) {
 	if len(page) != 25 {
 		t.Fatal("incorrect list page size")
 	}
+	exact := fmt.Sprintf("?order_id=%d", order)
+	otherUser := addUser(t, c, "export-other")
+	if got := array(t, c.call("GET", "/api/me/applications"+exact, owner, nil)); len(got) != 1 || got[0]["id"] != float64(order) {
+		t.Fatal("owner exact order lookup failed")
+	}
+	if got := array(t, c.call("GET", "/api/me/applications"+exact, otherUser, nil)); len(got) != 0 {
+		t.Fatal("another account's order was visible")
+	}
+	check(t, c.call("GET", path+"?order_id=0", admin, nil), 422)
+	single := c.call("GET", path+exact, admin, nil)
+	if single.Code != 200 || strings.Count(single.Body.String(), "\r\n") != 2 {
+		t.Fatal("exact CSV filter failed")
+	}
 	response := c.call("GET", path+"?limit=1&offset=10&"+q, admin, nil)
 	if response.Code != 200 || !strings.Contains(response.Header().Get("Content-Disposition"), "rental-orders.csv") {
 		t.Fatal(response.Code, response.Body.String())

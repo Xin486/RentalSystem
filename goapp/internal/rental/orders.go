@@ -2,6 +2,7 @@ package rental
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -37,6 +38,14 @@ func orderFilters(r *http.Request, user int64, t time.Time) (string, []any) {
 	if user != 0 {
 		conds = append(conds, "a.user_id=?")
 		args = append(args, user)
+	}
+	if raw := r.URL.Query().Get("order_id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != raw {
+			fail(422, "请输入有效的正整数工单号")
+		}
+		conds = append(conds, "a.id=?")
+		args = append(args, id)
 	}
 	if s := r.URL.Query().Get("status"); s != "" {
 		conds = append(conds, "a.status=?")

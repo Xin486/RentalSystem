@@ -182,6 +182,7 @@
 
       <section v-if="clientTab === 'my_apps'" class="my-apps-container">
         <header class="studio-heading orders-heading"><h2>{{ t('我的节点记录') }}</h2><p>{{ t('在这里查看申请状态、交付信息和续租。') }}</p></header>
+        <OrderLookup :value="myOrderID" :busy="busy" @search="id => { myOrderID = id; loadMyApps() }" />
         <div class="tools-row record-filters">
           <label>{{ t('记录状态') }} <select :aria-label="t('记录状态')" v-model="myStatusFilter" class="flat-input" :disabled="busy" @change="changeMyStatus"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label>
           <label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="myRentFilter" class="flat-input" :disabled="busy" @change="changeMyRent"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label>
@@ -224,7 +225,7 @@
             </div>
           </div>
           <div class="tools-row" v-if="myPage || myHasMore"><button class="cancel-btn" @click="loadMyApps(myPage - 1)" :disabled="!myPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: myPage + 1 }) }}</span><button class="cancel-btn" @click="loadMyApps(myPage + 1)" :disabled="!myHasMore || busy">{{ t('下一页') }}</button></div>
-          <div v-if="!busy && myApplications.length === 0" class="empty-state" role="status"><span class="empty-icon">📭</span><p>{{ myStatusFilter || myRentFilter ? t('没有符合筛选的申请') : t('暂无申请记录') }}</p></div>
+          <div v-if="!busy && myApplications.length === 0" class="empty-state" role="status"><span class="empty-icon">📭</span><p>{{ myStatusFilter || myRentFilter || myOrderID ? t('没有符合筛选的申请') : t('暂无申请记录') }}</p></div>
         </div>
       </section>
     </div>
@@ -297,6 +298,7 @@
         <div v-if="adminTab === 'applications'" class="apps-tab">
           <h2 class="page-title">{{ t('资源调度与审批中心') }}</h2>
           <div class="tools-row"><label>{{ t('工单状态') }} <select :aria-label="t('工单状态')" v-model="statusFilter" class="flat-input" @change="changeStatusFilter"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label><label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="adminRentFilter" class="flat-input" @change="changeRentFilter"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label></div>
+          <OrderLookup :value="adminOrderID" :busy="busy" @search="id => { adminOrderID = id; loadAdminData() }" />
           <details class="disclosure order-date-tools">
             <summary>{{ t('日期与导出') }}</summary>
             <div class="tools-row order-export">
@@ -316,7 +318,7 @@
               <tbody role="rowgroup">
                 <tr role="row" v-for="app in allApplications" :key="app.id">
                   <td role="cell" :data-label="t('申请方')"><div class="user-name">{{ app.customer_name }}</div><div class="user-contact">{{ app.contact }}</div></td>
-                  <td role="cell" :data-label="t('需求机型')" class="bold-text">{{ app.server_name || t('已下架节点') }}</td>
+                  <td role="cell" :data-label="t('需求机型')" class="bold-text">{{ app.server_name || t('已下架节点') }}<div class="user-contact">#{{ app.id }}</div></td>
                   <td role="cell" :data-label="t('周期')">{{ monthsText(app.duration_months) }}<br>¥{{ app.quoted_total }}<details><summary>{{ t('申请用途') }}</summary>{{ app.usage_desc }}</details></td>
                   <td role="cell" :data-label="t('当前状态')"><span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span><div v-if="app.expires_at" class="lease-line">{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></div></td>
                   <td role="cell" :data-label="t('操作调度')" class="action-cell">
@@ -519,6 +521,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import OrderTimeline from './OrderTimeline.vue'
 import OrderQuote from './OrderQuote.vue'
 import CustomerNotices from './CustomerNotices.vue'
+import OrderLookup from './OrderLookup.vue'
 import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
 const vFocus = { mounted: element => element.focus({ preventScroll: true }) }
@@ -582,6 +585,8 @@ const invalidAdminDates = computed(() => Boolean(createdFrom.value && createdTo.
 const myRentFilter = ref('')
 const myStatusFilter = ref('')
 const myHasMore = ref(false)
+const myOrderID = ref('')
+const adminOrderID = ref('')
 const adminRentFilter = ref('')
 const adminSections = computed(() => [
   {key:'dashboard', icon:'M3 3v18h18M8 16v-4m5 4V8m5 8V5', label:t('数据看板')},
@@ -668,6 +673,7 @@ const clearSession = () => {
   adminPage.value = 0
   statusFilter.value = ''; createdFrom.value = ''; createdTo.value = ''
   myRentFilter.value = ''; myStatusFilter.value = ''; myHasMore.value = false
+  myOrderID.value = ''; adminOrderID.value = ''
   adminRentFilter.value = ''
   pwdForm.value = { old_password: '', new_password: '', confirm_password: '' }
 }
@@ -711,6 +717,7 @@ const fetchMyData = async (page = 0) => {
   const query = new URLSearchParams({ limit: pageSize + 1, offset: page * pageSize })
   if (myRentFilter.value) query.set('rental_window', myRentFilter.value)
   if (myStatusFilter.value) query.set('status', myStatusFilter.value)
+  if (myOrderID.value) query.set('order_id', myOrderID.value)
   const entries = await api('/me/applications?' + query)
   if (!entries.length && page > 0) return fetchMyData(page - 1)
   myApplications.value = entries.slice(0, pageSize)
@@ -732,6 +739,7 @@ const resetMyFilters = () => {
 }
 const adminOrderQuery = () => {
   const query = new URLSearchParams()
+  if (adminOrderID.value) query.set('order_id', adminOrderID.value)
   if (createdFrom.value) query.set('created_from', createdFrom.value)
   if (createdTo.value) query.set('created_to', createdTo.value)
   if (statusFilter.value) query.set('status', statusFilter.value)
@@ -765,12 +773,14 @@ const changeRentFilter = () => {
   loadAdminData()
 }
 const openPendingOrders = () => {
+  adminOrderID.value = ''
   adminTab.value = 'applications'
   createdFrom.value = ''; createdTo.value = ''; adminRentFilter.value = ''
   statusFilter.value = 'Pending'
   loadAdminData()
 }
 const openRentQueue = window => {
+  adminOrderID.value = ''
   adminTab.value = 'applications'
   createdFrom.value = ''; createdTo.value = ''
   adminRentFilter.value = window
@@ -798,7 +808,7 @@ const submitApply = () => run(async () => {
   await api('/applications', { method: 'POST', body: { server_id: selectedServer.value.id, ...form.value } })
   showModal.value = false
   clientTab.value = 'my_apps'
-  myRentFilter.value = ''; myStatusFilter.value = ''
+  myRentFilter.value = ''; myStatusFilter.value = ''; myOrderID.value = ''
   await fetchMyData()
   notice.value = t('申请已提交，报价已保留，管理员审批后才会占用库存。')
 })

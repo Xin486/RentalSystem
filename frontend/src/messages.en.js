@@ -1,5 +1,9 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "按工单号查找": "Find by order number",
+  "请输入有效的正整数工单号": "Enter a valid positive order number",
+  "查找": "Find",
+  "清除工单号": "Clear order number",
   "从选择机型到交付续租，一个工作台就够了。": "One workspace to choose, receive, and renew your compute.",
   "更多筛选": "More filters",
   "运营工作台": "Operations workspace",
