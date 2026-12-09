@@ -303,3 +303,7 @@ details .form-section { border: 0; }
 .order-lookup .form-group { flex:0 1 13rem; }
 .order-lookup .cancel-btn { min-height:var(--control); }
 .lookup-error { color:var(--danger-text); }
+
+.inventory-toolbar { background:var(--surface); padding:12px; border:1px solid var(--stroke); border-radius:var(--radius); }
+.inventory-toolbar p { min-height:var(--control); display:flex; align-items:center; color:var(--muted); font-size:.86rem; }
+.inventory-toolbar > label:first-child { flex:1 1 13rem; }

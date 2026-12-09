@@ -1,5 +1,12 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "搜索机型或配置": "Search models or hardware",
+  "展示与库存": "Listing and stock",
+  "全部机型": "All models",
+  "上架 · 有库存": "Listed · in stock",
+  "上架 · 仅候补": "Listed · waitlist only",
+  "已下架": "Unlisted",
+  "没有符合筛选的机型": "No models match these filters",
   "按工单号查找": "Find by order number",
   "请输入有效的正整数工单号": "Enter a valid positive order number",
   "查找": "Find",

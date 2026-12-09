@@ -369,19 +369,26 @@
 
         <div v-if="adminTab === 'products'" class="add-product-tab">
           <div class="flex-header"><h2 class="page-title">{{ t('算力节点库管理') }}</h2><button class="submit-btn" @click="openServerModal(null)">{{ t('+ 发布新节点') }}</button></div>
-          <div class="table-container">
+          <div class="tools-row inventory-toolbar">
+            <label>{{ t('搜索机型或配置') }} <input class="flat-input" v-model="inventorySearch" type="search" :placeholder="t('如 A100、南京、EPYC')"></label>
+            <label>{{ t('展示与库存') }} <select class="flat-input" v-model="inventoryState" :aria-label="t('展示与库存')"><option value="">{{ t('全部机型') }}</option><option value="available">{{ t('上架 · 有库存') }}</option><option value="waiting">{{ t('上架 · 仅候补') }}</option><option value="hidden">{{ t('已下架') }}</option></select></label>
+            <button v-if="inventorySearch || inventoryState" type="button" class="cancel-btn" @click="resetInventoryFilters">{{ t('清空筛选') }}</button>
+            <p role="status">{{ t('{n} 项结果', { n: visibleInventory.length }) }}</p>
+          </div>
+          <div v-if="visibleInventory.length" class="table-container">
             <table class="data-table" role="table">
               <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{{ t('商品名称') }}</th><th role="columnheader" scope="col">{{ t('核心配置 (CPU/GPU)') }}</th><th role="columnheader" scope="col">{{ t('价格') }}</th><th role="columnheader" scope="col">{{ t('操作') }}</th></tr></thead>
               <tbody role="rowgroup">
-                <tr role="row" v-for="server in servers" :key="server.id">
+                <tr role="row" v-for="server in visibleInventory" :key="server.id">
                   <td role="cell" :data-label="t('商品名称')" class="bold-text">{{ server.name }}</td>
                   <td role="cell" :data-label="t('核心配置 (CPU/GPU)')"><div class="inventory-cpu">{{ server.cpu }}</div><div class="inventory-gpu" v-if="server.gpu">{{ server.gpu }}</div></td>
-                  <td role="cell" :data-label="t('价格')" class="inventory-price">¥ {{ server.price_monthly }}{{ t('/月') }}<br>{{ t('可交付') }} {{ server.available }} / {{ server.stock }} {{ t('台') }}</td>
+                  <td role="cell" :data-label="t('价格')" class="inventory-price">¥ {{ server.price_monthly }}{{ t('/月') }}<br><span v-if="server.active">{{ t('可交付') }} {{ server.available }} / {{ server.stock }} {{ t('台') }}</span><span v-else class="status-badge">{{ t('已下架') }}</span></td>
                   <td role="cell" :data-label="t('操作')"><button class="btn-edit" @click="openServerModal(server)">{{ t('编辑') }}</button><button class="btn-edit" @click="toggleServer(server)">{{ server.active ? t('下架') : t('上架') }}</button></td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <p v-if="!visibleInventory.length" class="empty-state">{{ t('没有符合筛选的机型') }}</p>
         </div>
 
         <div v-if="adminTab === 'settings'" class="settings-tab">
@@ -522,6 +529,7 @@ import OrderTimeline from './OrderTimeline.vue'
 import OrderQuote from './OrderQuote.vue'
 import CustomerNotices from './CustomerNotices.vue'
 import OrderLookup from './OrderLookup.vue'
+import { filterInventory } from './inventoryFilters.mjs'
 import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
 const vFocus = { mounted: element => element.focus({ preventScroll: true }) }
@@ -530,6 +538,10 @@ const isLoginMode = ref(true)
 const authForm = ref({ username: '', password: '' })
 const clientTab = ref('portal')
 const servers = ref([])
+const inventorySearch = ref('')
+const inventoryState = ref('')
+const visibleInventory = computed(() => filterInventory(servers.value, inventorySearch.value, inventoryState.value))
+const resetInventoryFilters = () => { inventorySearch.value = ''; inventoryState.value = '' }
 const myApplications = ref([])
 const showModal = ref(false)
 const selectedServer = ref(null)
@@ -656,6 +668,7 @@ const clearSession = () => {
   inboxOpen.value = false; noticeItems.value = []; noticeUnread.value = 0
   noticeLoading.value = false; noticeSaving.value = false; noticeError.value = ''
   servers.value = []
+  resetInventoryFilters()
   chosen.value = []; detail.value = null; showComparison.value = false; resetCatalog()
   myApplications.value = []
   allApplications.value = []
