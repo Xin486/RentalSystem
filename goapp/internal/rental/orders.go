@@ -2,12 +2,16 @@ package rental
 
 import (
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
 
 const effective = "COALESCE(" + expirySQL + ",lease_expiry(COALESCE(a.decided_at,''),a.duration_months))"
+
+// Match recognizable private-key headers only; do not guess at passwords or tokens.
+var handoverPrivateKeyHeader = regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----`)
 
 type orderInput struct {
 	Server   int64  `json:"server_id"`
@@ -200,6 +204,9 @@ func (a *api) orderRoutes(m *http.ServeMux) {
 				if next == "Approved" {
 					if info == "" {
 						fail(422, "请填写交付说明")
+					}
+					if handoverPrivateKeyHeader.MatchString(info) {
+						fail(422, "交付说明含有私钥标记，请移除后通过安全渠道交接。")
 					}
 					reason = ""
 					s := q.lock("SELECT stock,active FROM servers WHERE id=?", serverID)

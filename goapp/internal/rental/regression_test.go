@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,6 +22,34 @@ func regressions(t *testing.T, dsn string) {
 	t.Run("customer-notices", func(t *testing.T) { checkNotices(t, s, c, admin) })
 	t.Run("order-hardware-snapshot", func(t *testing.T) { checkOrderHardware(t, s, c, admin) })
 	t.Run("admin-order-csv", func(t *testing.T) { checkOrderExport(t, s, c, admin) })
+	t.Run("handover-private-key-guard", func(t *testing.T) {
+		c := requester{NewAPI(s, "", "")}
+		u := addUser(t, c, "regression-handover")
+		server := makeServer(t, c, admin)
+		n := submitOrder(t, c, u, server)
+		route := fmt.Sprintf("/api/admin/applications/%d", n)
+		for _, format := range []string{"OPENSSH", "RSA", "ENCRYPTED", ""} {
+			label := "PRIVATE KEY"
+			if format != "" {
+				label = format + " " + label
+			}
+			info := "Test fixture only: -----BEGIN " + label + "-----"
+			res := c.call("PUT", route, admin, Bag{"status": "Approved", "assigned_info": info})
+			check(t, res, 422)
+			if strings.Contains(res.Body.String(), info) {
+				t.Fatal("rejected input echoed")
+			}
+		}
+		q := s.Read(context.Background())
+		row := q.one("SELECT status,assigned_info FROM applications WHERE id=?", n)
+		if row["status"] != "Pending" || str(row["assigned_info"]) != "" || stockUsed(q, int64(server)) != 0 {
+			t.Fatal("rejected delivery changed the order or stock")
+		}
+		if integer(q.one("SELECT COUNT(*) AS n FROM audit_events WHERE application_id=? AND to_status='Approved'", n)["n"]) != 0 {
+			t.Fatal("rejected delivery wrote a successful audit event")
+		}
+		check(t, c.call("PUT", route, admin, Bag{"status": "Approved", "assigned_info": "Node N01; share via the approved channel."}), 200)
+	})
 	t.Run("account-password-sessions", func(t *testing.T) {
 		u := addUser(t, c, "regression-account")
 		oldSession := login(t, c, "REGRESSION-ACCOUNT")

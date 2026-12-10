@@ -12,6 +12,7 @@ async function main() {
   })
   try {
     const p = await browser.newPage({ viewport:{width:1440,height:1000}, locale:'zh-CN', timezoneId:'Asia/Shanghai' })
+    const preview = process.env.RENTAL_PREVIEW_DIR
     p.setDefaultTimeout(8000)
     const issues = []
     p.on('pageerror', error => issues.push(error.message))
@@ -91,6 +92,7 @@ async function main() {
       return { y: rect.top, h: rect.height, font: css.fontFamily, size:css.fontSize }
     }))
     assert.deepEqual(baselines[0],baselines[1],'neighboring inputs must share a height, baseline and font')
+    if (preview) await p.screenshot({path:path.join(preview,'13-node-editor.png'),animations:'disabled'})
     await modal.getByText('补充规格与说明',{exact:true}).click()
     await input('CPU 配置', '16 核', modal)
     await input('GPU 配置', 'NVIDIA A100', modal)
@@ -121,7 +123,6 @@ async function main() {
     await wait('注册成功，请登录。')
     await auth('demo-user', pw, '登 录')
     await p.getByRole('button', { name: /租赁大厅/ }).last().waitFor()
-    const preview = process.env.RENTAL_PREVIEW_DIR
     if (preview) await p.screenshot({path:path.join(preview,'01-portal.png'),animations:'disabled'})
     await click('租赁大厅')
     await p.getByRole('heading', { name: '算力租赁市场', exact: true }).waitFor()
@@ -232,9 +233,28 @@ async function main() {
     await p.setViewportSize({width:390,height:844})
     await p.getByRole('button',{name:'准备交付',exact:true}).waitFor()
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'mobile admin order cards overflow')
+    await p.getByLabel('界面语言',{exact:true}).selectOption('en')
+    await click('Prepare delivery')
+    const englishHandover = p.getByRole('dialog',{name:'Prepare delivery',exact:true})
+    await englishHandover.getByText(/Visible to the customer/).waitFor()
+    assert.ok(await englishHandover.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'English mobile handover content overflows')
+    await englishHandover.getByRole('button',{name:'Cancel',exact:true}).click()
+    await p.getByLabel('Interface language',{exact:true}).selectOption('zh-CN')
     await click('准备交付')
     const handover = p.getByRole('dialog',{name:'准备交付',exact:true})
-    await handover.getByLabel('交付说明',{exact:true}).fill('演示节点 N01，另行交接')
+    const deliveryNote = handover.getByLabel('交付说明',{exact:true})
+    assert.equal(await deliveryNote.getAttribute('aria-describedby'),'handover-hint')
+    await handover.getByText(/客户可见/).waitFor()
+    if (preview) await p.screenshot({path:path.join(preview,'14-mobile-handover.png'),animations:'disabled'})
+    let deliveryRequests = 0
+    const countDelivery = req => { if(req.method()==='PUT' && /\/api\/admin\/applications\/\d+$/.test(req.url())) deliveryRequests++ }
+    p.on('request',countDelivery)
+    await deliveryNote.fill('-----BEGIN OPENSSH PRIVATE KEY-----\nsynthetic marker only')
+    await handover.getByRole('button',{name:'开通交付',exact:true}).click()
+    await handover.getByRole('alert').getByText(/含有私钥标记/).waitFor()
+    assert.equal(deliveryRequests,0,'recognizable private keys must not be sent by the UI')
+    p.off('request',countDelivery)
+    await deliveryNote.fill('演示节点 N01，另行交接')
     await handover.getByRole('button',{name:'开通交付',exact:true}).click()
     await handover.waitFor({state:'hidden'})
     await p.setViewportSize({width:1440,height:1000})
@@ -310,6 +330,7 @@ async function main() {
     const reclamation = p.getByRole('dialog',{name:'回收确认',exact:true})
     const release = reclamation.getByRole('button',{name:'释放库存并结单',exact:true})
     assert.equal(await release.isDisabled(),true)
+    if (preview) await p.screenshot({path:path.join(preview,'15-mobile-reclamation.png'),animations:'disabled'})
     await reclamation.getByRole('button',{name:'取消',exact:true}).click()
     await p.locator('.status-badge').getByText('已交付',{exact:true}).waitFor()
     await click('确认回收并结单')

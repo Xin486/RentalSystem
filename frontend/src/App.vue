@@ -326,7 +326,7 @@
                   <td role="cell" :data-label="t('当前状态')"><span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span><div v-if="app.expires_at" class="lease-line">{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></div></td>
                   <td role="cell" :data-label="t('操作调度')" class="action-cell">
                     <div v-if="app.status === 'Pending'" class="action-buttons">
-                      <button class="btn-pass" :disabled="busy" @click="handoverOrder = app">{{ t('准备交付') }}</button>
+                      <button class="btn-pass" :disabled="busy" @click="error = ''; handoverOrder = app">{{ t('准备交付') }}</button>
                       <button class="btn-reject" :disabled="busy" @click="openOrderDecision(app, 'reject')">{{ t('驳回') }}</button>
                     </div>
                     <div v-else class="action-finished">
@@ -504,7 +504,7 @@
             <div class="form-group">
               <label for="handover-note">{{ t('交付说明') }}</label>
               <textarea v-focus id="handover-note" rows="4" v-model="approvalDrafts[handoverOrder.id]" class="flat-input" aria-describedby="handover-hint"></textarea>
-              <p id="handover-hint" class="form-hint">{{ t('填写节点标识及交接方式。不要填写密码或密钥。') }}</p>
+              <p id="handover-hint" class="form-hint">{{ t('客户可见。填写节点标识和安全交接方式，请勿粘贴密码、私钥或令牌。') }}</p>
             </div>
             <footer class="studio-actions"><button type="button" class="cancel-btn" :disabled="busy" @click="handoverOrder = null">{{ t('取消') }}</button><button type="submit" class="submit-btn" :disabled="busy">{{ t('开通交付') }}</button></footer>
           </form>
@@ -858,7 +858,14 @@ const decide = (id, body) => run(async () => {
   await fetchAdminData()
   notice.value = t('工单已更新。')
 })
-const approveApp = (id, info) => decide(id, { status: 'Approved', assigned_info: (info || '').trim() })
+const approveApp = (id, info) => {
+  const note = (info || '').trim()
+  if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/.test(note)) {
+    error.value = t('交付说明含有私钥标记，请移除后通过安全渠道交接。')
+    return
+  }
+  return decide(id, { status: 'Approved', assigned_info: note })
+}
 const loadTimelinePage = async (page) => {
   const state = timeline.value
   if (!state || state.loading || !Number.isInteger(page) || page < 0) return
