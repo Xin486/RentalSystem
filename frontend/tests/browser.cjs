@@ -215,7 +215,8 @@ async function main() {
     await orderLookup.fill(orderNumber)
     await click('查找')
     await p.locator('.my-app-card .status-badge').getByText('待审批',{exact:true}).waitFor()
-    await click('清除工单号')
+    await click('清空筛选')
+    assert.equal(await orderLookup.inputValue(),'')
     const ordersStatus = p.getByLabel('记录状态',{exact:true})
     await ordersStatus.selectOption('Rejected')
     await wait('没有符合筛选的申请')
@@ -228,7 +229,51 @@ async function main() {
     await wait('平台运营概览')
     await click('查看待审批工单')
     assert.equal(await p.getByLabel('工单状态',{exact:true}).inputValue(),'Pending')
-    await p.getByLabel('工单状态',{exact:true}).selectOption('')
+    const ops = p.locator('.apps-tab')
+    const opsStatus = ops.getByLabel('工单状态',{exact:true})
+    const opsLookup = ops.getByLabel('按工单号查找',{exact:true})
+    const rows = ops.locator('tbody tr')
+    const pager = ops.getByRole('button',{name:'下一页',exact:true})
+    const mockedOrders = '**/api/admin/applications?*'
+    let fixtureCount = 25
+    await p.route(mockedOrders,async route=>{
+      const query = new URL(route.request().url()).searchParams
+      const limit = Number(query.get('limit')), offset = Number(query.get('offset'))
+      const base = {server_name:'虚构分页节点',status:'Pending',duration_months:1,quoted_total:'1.00'}
+      const actual = Math.max(0,Math.min(limit,fixtureCount-offset))
+      await route.fulfill({json:Array.from({length:actual},(_,i)=>({...base,id:1000+offset+i,customer_name:'虚构分页工单 '+(offset+i+1)}))})
+    })
+    async function filterFixture(status) {
+      const [response] = await Promise.all([
+        p.waitForResponse(r=>r.url().includes('/api/admin/applications?') && r.ok()),
+        opsStatus.selectOption(status),
+      ])
+      assert.equal(new URL(response.url()).searchParams.get('limit'),'26')
+      await rows.getByText('虚构分页工单 25',{exact:true}).waitFor()
+    }
+    await filterFixture('')
+    assert.equal(await rows.count(),25)
+    assert.equal(await pager.count(),0)
+    fixtureCount = 26
+    await filterFixture('Pending')
+    await pager.waitFor()
+    assert.equal(await rows.getByText('虚构分页工单 26',{exact:true}).count(),0)
+    await pager.click()
+    await rows.getByText('虚构分页工单 26',{exact:true}).waitFor()
+    assert.equal(await pager.isDisabled(),true)
+    await ops.getByRole('button',{name:'上一页',exact:true}).click()
+    await rows.getByText('虚构分页工单 25',{exact:true}).waitFor()
+    fixtureCount = 25 // An operator processed the only row on page two.
+    await pager.click()
+    await rows.getByText('虚构分页工单 25',{exact:true}).waitFor()
+    await pager.waitFor({state:'hidden'})
+    await p.unroute(mockedOrders)
+    await opsLookup.fill('999999999')
+    await ops.getByRole('button',{name:'查找',exact:true}).click()
+    await ops.getByText('没有符合筛选的工单',{exact:true}).waitFor()
+    await ops.getByRole('button',{name:'清空筛选',exact:true}).click()
+    assert.equal(await opsLookup.inputValue(),'')
+    assert.equal(await opsStatus.inputValue(),'')
     assert.equal(await p.getByLabel('交付说明',{exact:true}).count(),0,'approval list must not show a row of textareas')
     await p.setViewportSize({width:390,height:844})
     await p.getByRole('button',{name:'准备交付',exact:true}).waitFor()

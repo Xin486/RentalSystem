@@ -189,7 +189,7 @@
         <div class="tools-row record-filters">
           <label>{{ t('记录状态') }} <select :aria-label="t('记录状态')" v-model="myStatusFilter" class="flat-input" :disabled="busy" @change="changeMyStatus"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label>
           <label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="myRentFilter" class="flat-input" :disabled="busy" @change="changeMyRent"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label>
-          <button v-if="myStatusFilter || myRentFilter" type="button" class="cancel-btn" :disabled="busy" @click="resetMyFilters">{{ t('清空筛选') }}</button>
+          <button v-if="myStatusFilter || myRentFilter || myOrderID" type="button" class="cancel-btn" :disabled="busy" @click="resetMyFilters">{{ t('清空筛选') }}</button>
         </div>
         <div class="app-list" :aria-busy="busy">
           <div v-for="app in myApplications" :key="app.id" class="my-app-card">
@@ -300,7 +300,7 @@
 
         <div v-if="adminTab === 'applications'" class="apps-tab">
           <h2 class="page-title">{{ t('资源调度与审批中心') }}</h2>
-          <div class="tools-row"><label>{{ t('工单状态') }} <select :aria-label="t('工单状态')" v-model="statusFilter" class="flat-input" @change="changeStatusFilter"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label><label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="adminRentFilter" class="flat-input" @change="changeRentFilter"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label></div>
+          <div class="tools-row"><label>{{ t('工单状态') }} <select :aria-label="t('工单状态')" v-model="statusFilter" class="flat-input" :disabled="busy" @change="changeStatusFilter"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label><label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="adminRentFilter" class="flat-input" :disabled="busy" @change="changeRentFilter"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label><button v-if="hasAdminOrderFilters" type="button" class="cancel-btn" :disabled="busy" @click="resetAdminOrderFilters">{{ t('清空筛选') }}</button></div>
           <OrderLookup :value="adminOrderID" :busy="busy" @search="id => { adminOrderID = id; loadAdminData() }" />
           <details class="disclosure order-date-tools">
             <summary>{{ t('日期与导出') }}</summary>
@@ -337,17 +337,17 @@
                     <button class="btn-edit" @click="openQuote(app)">{{ t('查看报价单') }}</button>
                   </td>
                 </tr>
-                <tr role="row" v-if="!allApplications.length"><td colspan="5">{{ t('暂无工单') }}</td></tr>
+                <tr role="row" v-if="!allApplications.length"><td colspan="5">{{ hasAdminOrderFilters ? t('没有符合筛选的工单') : t('暂无工单') }}</td></tr>
               </tbody>
             </table>
           </div>
-          <div class="tools-row" v-if="!invalidAdminDates && (adminPage || allApplications.length === pageSize)"><button class="cancel-btn" @click="loadAdminData(adminPage - 1)" :disabled="!adminPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: adminPage + 1 }) }}</span><button class="cancel-btn" @click="loadAdminData(adminPage + 1)" :disabled="allApplications.length < pageSize || busy">{{ t('下一页') }}</button></div>
+          <div class="tools-row" v-if="!invalidAdminDates && (adminPage || adminHasMore)"><button class="cancel-btn" @click="loadAdminData(adminPage - 1)" :disabled="!adminPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: adminPage + 1 }) }}</span><button class="cancel-btn" @click="loadAdminData(adminPage + 1)" :disabled="!adminHasMore || busy">{{ t('下一页') }}</button></div>
         </div>
 
         <div v-if="adminTab === 'renewals'" class="apps-tab">
           <h2 class="page-title">{{ t('续租审批') }}</h2>
           <p>{{ t('批准只延长现有租期，同一台机器不会再扣一份库存。') }}</p>
-          <div class="tools-row"><label>{{ t('续租状态') }} <select :aria-label="t('续租状态')" class="flat-input" v-model="renewalStatusFilter" @change="loadRenewalQueue()"><option value="Pending">{{ t('待审批') }}</option><option value="Approved">{{ t('已批准') }}</option><option value="Rejected">{{ t('已拒绝') }}</option><option value="Cancelled">{{ t('已撤回') }}</option></select></label></div>
+          <div class="tools-row"><label>{{ t('续租状态') }} <select :aria-label="t('续租状态')" class="flat-input" v-model="renewalStatusFilter" :disabled="busy" @change="loadRenewalQueue()"><option value="Pending">{{ t('待审批') }}</option><option value="Approved">{{ t('已批准') }}</option><option value="Rejected">{{ t('已拒绝') }}</option><option value="Cancelled">{{ t('已撤回') }}</option></select></label></div>
           <div class="table-container">
             <table class="data-table" role="table">
               <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{{ t('申请') }}</th><th role="columnheader" scope="col">{{ t('续租报价') }}</th><th role="columnheader" scope="col">{{ t('租期') }}</th><th role="columnheader" scope="col">{{ t('处理') }}</th></tr></thead>
@@ -367,7 +367,7 @@
               </tbody>
             </table>
           </div>
-          <div class="tools-row" v-if="renewalPage || renewalQueue.length === pageSize"><button class="cancel-btn" @click="loadRenewalQueue(renewalPage - 1)" :disabled="!renewalPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: renewalPage + 1 }) }}</span><button class="cancel-btn" @click="loadRenewalQueue(renewalPage + 1)" :disabled="renewalQueue.length < pageSize || busy">{{ t('下一页') }}</button></div>
+          <div class="tools-row" v-if="renewalPage || renewalHasMore"><button class="cancel-btn" @click="loadRenewalQueue(renewalPage - 1)" :disabled="!renewalPage || busy">{{ t('上一页') }}</button><span>{{ t('第 {n} 页', { n: renewalPage + 1 }) }}</span><button class="cancel-btn" @click="loadRenewalQueue(renewalPage + 1)" :disabled="!renewalHasMore || busy">{{ t('下一页') }}</button></div>
         </div>
 
         <div v-if="adminTab === 'products'" class="add-product-tab">
@@ -535,6 +535,7 @@ import OrderQuote from './OrderQuote.vue'
 import CustomerNotices from './CustomerNotices.vue'
 import OrderLookup from './OrderLookup.vue'
 import OrderDecision from './OrderDecision.vue'
+import { loadOrderPage } from './orderPages.mjs'
 import { filterInventory } from './inventoryFilters.mjs'
 import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
@@ -619,6 +620,9 @@ const adminSections = computed(() => [
 ])
 const myPage = ref(0)
 const adminPage = ref(0)
+const adminHasMore = ref(false)
+const renewalHasMore = ref(false)
+const hasAdminOrderFilters = computed(() => Boolean(adminOrderID.value || statusFilter.value || adminRentFilter.value || createdFrom.value || createdTo.value))
 const pageSize = 25
 const busy = ref(false)
 const notice = ref('')
@@ -698,7 +702,7 @@ const clearSession = () => {
   selectedServer.value = null
   form.value = blankApply()
   myPage.value = 0
-  adminPage.value = 0
+  adminPage.value = 0; adminHasMore.value = false; renewalHasMore.value = false
   statusFilter.value = ''; createdFrom.value = ''; createdTo.value = ''
   myRentFilter.value = ''; myStatusFilter.value = ''; myHasMore.value = false
   myOrderID.value = ''; adminOrderID.value = ''
@@ -742,15 +746,14 @@ const fetchServerData = async () => {
 }
 const fetchServers = () => run(fetchServerData)
 const fetchMyData = async (page = 0) => {
-  const query = new URLSearchParams({ limit: pageSize + 1, offset: page * pageSize })
+  const query = new URLSearchParams()
   if (myRentFilter.value) query.set('rental_window', myRentFilter.value)
   if (myStatusFilter.value) query.set('status', myStatusFilter.value)
   if (myOrderID.value) query.set('order_id', myOrderID.value)
-  const entries = await api('/me/applications?' + query)
-  if (!entries.length && page > 0) return fetchMyData(page - 1)
-  myApplications.value = entries.slice(0, pageSize)
-  myHasMore.value = entries.length > pageSize
-  myPage.value = page
+  const result = await loadOrderPage(q => api('/me/applications?' + q), query, page, pageSize)
+  myApplications.value = result.rows
+  myHasMore.value = result.hasMore
+  myPage.value = result.page
 }
 const loadMyApps = (page = 0) => run(() => fetchMyData(page))
 const changeMyStatus = () => {
@@ -762,7 +765,7 @@ const changeMyRent = () => {
   loadMyApps()
 }
 const resetMyFilters = () => {
-  myStatusFilter.value = ''; myRentFilter.value = ''
+  myStatusFilter.value = ''; myRentFilter.value = ''; myOrderID.value = ''
   loadMyApps()
 }
 const adminOrderQuery = () => {
@@ -775,16 +778,22 @@ const adminOrderQuery = () => {
   return query
 }
 const fetchAdminData = async (page = 0) => {
-  const query = adminOrderQuery()
-  query.set('limit', pageSize)
-  query.set('offset', page * pageSize)
-  const [summary, entries] = await Promise.all([api('/admin/stats'), api('/admin/applications?' + query)])
+  const [summary, result] = await Promise.all([
+    api('/admin/stats'),
+    loadOrderPage(q => api('/admin/applications?' + q), adminOrderQuery(), page, pageSize),
+  ])
   stats.value = summary
-  allApplications.value = entries
-  adminPage.value = page
+  allApplications.value = result.rows
+  adminHasMore.value = result.hasMore
+  adminPage.value = result.page
 }
 const loadAdminData = (page = 0) => {
   if (!invalidAdminDates.value) return run(() => fetchAdminData(page))
+}
+const resetAdminOrderFilters = () => {
+  adminOrderID.value = ''; statusFilter.value = ''; adminRentFilter.value = ''
+  createdFrom.value = ''; createdTo.value = ''
+  loadAdminData()
 }
 const setAdminDates = days => {
   const dates = days ? recentBeijingDates(days) : {from:'', to:''}
@@ -855,7 +864,7 @@ const decide = (id, body) => run(async () => {
   delete approvalDrafts.value[id]
   if (handoverOrder.value?.id === id) handoverOrder.value = null
   if (orderDecision.value?.order.id === id) orderDecision.value = null
-  await fetchAdminData()
+  await fetchAdminData(adminPage.value)
   notice.value = t('工单已更新。')
 })
 const approveApp = (id, info) => {
@@ -977,9 +986,10 @@ const withdrawRenewal = renewal => {
   })
 }
 const fetchRenewalQueue = async (page = 0) => {
-  const q = new URLSearchParams({ status:renewalStatusFilter.value, limit:pageSize, offset:page * pageSize })
-  renewalQueue.value = await api('/admin/renewals?' + q)
-  renewalPage.value = page
+  const result = await loadOrderPage(q => api('/admin/renewals?' + q), { status:renewalStatusFilter.value }, page, pageSize)
+  renewalQueue.value = result.rows
+  renewalHasMore.value = result.hasMore
+  renewalPage.value = result.page
 }
 const loadRenewalQueue = (page = 0) => run(() => fetchRenewalQueue(page))
 const changeRenewal = (id, data) => run(async () => {

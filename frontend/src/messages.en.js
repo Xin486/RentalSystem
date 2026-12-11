@@ -205,6 +205,7 @@ export default {
   "驳回": "Reject",
   "确认回收并结单": "Confirm return and close",
   "暂无工单": "No orders",
+  "没有符合筛选的工单": "No orders match these filters",
   "批准只延长现有租期，同一台机器不会再扣一份库存。": "Approval extends the existing rental without allocating another node.",
   "续租状态": "Renewal status",
   "已批准": "Approved",
