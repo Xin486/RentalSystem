@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Use preinstalled PostgreSQL binaries, the Go API, and synthetic data only.
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+: "${RENTAL_BACKUP_TEST_PG:?Set the PostgreSQL tool directory containing bin/}"
+: "${RENTAL_BACKUP_TEST_API:?Set the absolute Go API binary path}"
+pg=$(realpath -e -- "$RENTAL_BACKUP_TEST_PG")
+api=$(realpath -e -- "$RENTAL_BACKUP_TEST_API")
+export LD_LIBRARY_PATH="$pg/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+work=$(mktemp -d)
+export RENTAL_NATIVE_ROOT="$work/native"
+root="$RENTAL_NATIVE_ROOT"
+restore="$work/restored"
+mkdir -p "$root" "$restore"
+ln -s "$pg" "$root/postgres"
+api_pid=
+stop_api(){
+  if [[ -n "$api_pid" ]]; then kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true; api_pid=; fi
+}
+cleanup(){
+  stop_api
+  for d in "$root/pgdata" "$restore/pgdata"; do
+    if [[ -f "$d/PG_VERSION" ]]; then "$pg/bin/pg_ctl" -D "$d" -m fast -w stop >/dev/null 2>&1 || true; fi
+  done
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+pgport=${RENTAL_BACKUP_TEST_PG_PORT:-15749}
+apiport=${RENTAL_BACKUP_TEST_API_PORT:-18149}
+start_pg(){
+  "$pg/bin/pg_ctl" -D "$1" -l "$work/postgres.log" -o "-h 127.0.0.1 -p $pgport -c unix_socket_directories= -c shared_buffers=24MB" -w start
+}
+password=test-only-backup-password
+printf '%s\n' "$password" >"$work/pw"
+printf '%s\n' 'not part of the PostgreSQL backup' >"$root/credentials.env"
+"$pg/bin/initdb" -D "$root/pgdata" --username=rental --pwfile="$work/pw" --auth=scram-sha-256 --no-locale --encoding=UTF8 >"$work/init.log" 2>&1
+start_pg "$root/pgdata"
+start_api(){
+  RENTAL_DATABASE_URL="postgres://rental:$password@127.0.0.1:$pgport/postgres?sslmode=disable" \
+    RENTAL_ADMIN_PASSWORD="$password" RENTAL_API_ADDR="127.0.0.1:$apiport" "$api" >"$work/api.log" 2>&1 & api_pid=$!
+  for _ in {1..40}; do
+    if curl -fsS "$url/api/health" >/dev/null 2>&1; then return; fi
+    kill -0 "$api_pid" || break
+    sleep .2
+  done
+  return 1
+}
+refuse(){
+  if bash deploy/cloud-backup.sh >"$work/refusal.out" 2>"$work/refusal.err"; then
+    echo "Backup unexpectedly allowed: $1" >&2; exit 1
+  fi
+  grep -Fq "$1" "$work/refusal.err"
+  test ! -s "$work/refusal.out"
+}
+refuse 'PostgreSQL is running'
+url="http://127.0.0.1:$apiport"
+start_api
+token=$(curl -fsS -H 'Content-Type: application/json' -d '{"username":"admin","password":"test-only-backup-password"}' "$url/api/login" |
+  node --input-type=module -e 'let s=""; for await (const x of process.stdin) s+=x; const t=JSON.parse(s).access_token; if(!t)process.exit(1); process.stdout.write(t)')
+curl -fsS -X PUT -H 'Content-Type: application/json' -H "Authorization: Bearer $token" -d '{"platform_name":"Synthetic Restore Fixture"}' "$url/api/admin/settings" >/dev/null
+stop_api
+"$pg/bin/pg_ctl" -D "$root/pgdata" -m fast -w stop
+flock "$root/stack.lock" bash -c 'if bash deploy/cloud-backup.sh >"$1" 2>"$2"; then exit 1; fi; grep -Fq "holds the lock" "$2"; test ! -s "$1"' _ "$work/lock.out" "$work/lock.err"
+ln -s "$work" "$root/pgdata/reject-external"
+refuse 'PGDATA contains a symlink'
+rm -- "$root/pgdata/reject-external"
+backup=$(bash deploy/cloud-backup.sh)
+test "$(stat -c '%a' "$backup")" = 700
+test "$(stat -c '%a' "$backup/pgdata.tar.gz")" = 600
+(cd "$backup"; sha256sum -c SHA256SUMS)
+tar -tzf "$backup/pgdata.tar.gz" >"$work/files"
+grep -qx 'pgdata/PG_VERSION' "$work/files"
+if grep -Eq '(^|/)(credentials\.env|postmaster\.pid)$' "$work/files"; then exit 1; fi
+cp -a -- "$backup" "$work/corrupt"
+printf x >>"$work/corrupt/pgdata.tar.gz"
+if (cd "$work/corrupt"; sha256sum -c SHA256SUMS >/dev/null 2>&1); then exit 1; fi
+tar -C "$restore" -xzf "$backup/pgdata.tar.gz"
+start_pg "$restore/pgdata"
+start_api
+curl -fsS "$url/api/settings" | grep -Fq 'Synthetic Restore Fixture'
+echo 'PASS: cold-backup guards, checksum, corruption detection, and isolated PostgreSQL/API recovery.'

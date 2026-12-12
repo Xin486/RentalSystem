@@ -48,6 +48,18 @@ export RENTAL_ADMIN_PASSWORD
 
 演示默认用 SQLite，只面向本机。不要用它评估生产并发。云电脑已有通过真实 PostgreSQL 验证的原生启动方式，参见 `deploy/cloud-native.sh`。
 
+## 原生 PostgreSQL 停机备份
+
+仅适用于 `deploy/cloud-native.sh` 原生部署，不适用于正在运行的数据库或 Docker Compose 卷。维护窗口内先正常停止服务，然后运行：
+
+```bash
+RENTAL_NATIVE_ROOT=/path/to/runtime bash deploy/cloud-backup.sh
+```
+
+脚本持有启动锁，确认数据库停止后才复制。输出为运行目录 `backups/` 下的独立目录，含 `pgdata.tar.gz` 和 `SHA256SUMS`。备份含业务数据，按敏感数据保存，勿提交 Git 或公开分享。运行目录的凭据配置不在包内，应由负责人单独安全保管。带外置表空间或 WAL 符号链接的数据库会被拒绝。
+
+恢复演练先在备份目录运行 `sha256sum -c SHA256SUMS`，再解包到独立空目录。使用兼容的 PostgreSQL 版本、独立端口和授权的凭据启动副本，验证 API 和只读报表。不要直接覆盖现有数据目录。脚本不会关闭服务、初始化数据库或自动执行恢复。
+
 ## 从 1.3 迁移
 
 1. 停止旧版本写入，确认备份是一致的 SQLite 快照；保留原库与旧运行文件。
