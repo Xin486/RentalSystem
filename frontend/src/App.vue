@@ -22,7 +22,7 @@
         </template>
       </div>
     </header>
-    <div v-if="(error || notice) && !showModal && !showServerAdminModal && !handoverOrder && !orderDecision" :class="['message', { 'message-error': error }]" :role="error ? 'alert' : 'status'">{{ error || notice }}</div>
+    <div v-if="(error || notice) && !showModal && !showServerAdminModal && !handoverOrder && !orderDecision && !renewalDecision" :class="['message', { 'message-error': error }]" :role="error ? 'alert' : 'status'">{{ error || notice }}</div>
 
     <div v-if="!currentUser" class="auth-wrapper">
       <section class="auth-intro" aria-labelledby="signin-intro">
@@ -357,8 +357,8 @@
                   <td role="cell" :data-label="t('续租报价')">{{ entry.months }} {{ t('个月 · ¥') }}{{ entry.quoted_total }}<br><small>{{ t('申请时锁定 ¥') }}{{ money(entry.price_cents) }}{{ t('/月') }}</small></td>
                   <td role="cell" :data-label="t('租期')">{{ t('申请时到期：') }}{{ formatExpiry(entry.base_expires_at) }}<br><span v-if="entry.new_expires_at">{{ t('新到期：') }}{{ formatExpiry(entry.new_expires_at) }}</span></td>
                   <td role="cell" :data-label="t('处理')"><div v-if="entry.status === 'Pending'" class="renew-actions">
-                    <button class="btn-pass" :disabled="busy" @click="approveRenewal(entry.id)">{{ t('批准续租') }}</button>
-                    <button class="btn-reject" :disabled="busy" @click="rejectRenewal(entry.id)">{{ t('拒绝续租') }}</button>
+                    <button class="btn-pass" :disabled="busy" @click="openRenewalDecision(entry, 'renew-approve')">{{ t('批准续租') }}</button>
+                    <button class="btn-reject" :disabled="busy" @click="openRenewalDecision(entry, 'renew-reject')">{{ t('拒绝续租') }}</button>
                   </div>
                   <span v-else>{{ entry.status === 'Approved' ? t('已批准') : labels[entry.status] }}<span v-if="entry.decided_by_username"> · {{ entry.decided_by_username }}</span><span v-if="entry.reason"> · {{ entry.reason }}</span></span>
                   <div><button class="btn-edit" @click="openTimeline(entry.application_id, entry.server_name)">{{ t('查看工单时间线') }}</button></div></td>
@@ -512,6 +512,8 @@
       </div>
       <OrderDecision v-if="orderDecision" :order="orderDecision.order" :mode="orderDecision.mode" :busy="busy" :error="error"
         @close="orderDecision = null; error = ''" @decide="body => decide(orderDecision.order.id, body)" />
+      <OrderDecision v-if="renewalDecision" :order="renewalDecision.entry" :mode="renewalDecision.mode" :busy="busy" :error="error"
+        @close="renewalDecision = null; error = ''" @decide="body => changeRenewal(renewalDecision.entry.id, body)" />
       <OrderTimeline v-if="timeline" :order="timeline" :events="timeline.events" :page="timeline.page"
         :loading="timeline.loading" :error="timeline.error" :more="timeline.more"
         @close="timeline = null" @page="loadTimelinePage" />
@@ -560,6 +562,11 @@ const allApplications = ref([])
 const approvalDrafts = ref({})
 const handoverOrder = ref(null)
 const orderDecision = ref(null)
+const renewalDecision = ref(null)
+const openRenewalDecision = (entry, mode) => {
+  error.value = ''; notice.value = ''
+  renewalDecision.value = { entry, mode }
+}
 const openOrderDecision = (order, mode) => { error.value = ''; orderDecision.value = {order,mode} }
 const renewalFor = ref(null)
 const renewalDraft = ref({ months: 1, note: '' })
@@ -693,6 +700,7 @@ const clearSession = () => {
   approvalDrafts.value = {}
   handoverOrder.value = null
   orderDecision.value = null
+  renewalDecision.value = null
   renewalFor.value = null; timeline.value = null; quoteOrder.value = null; renewalQueue.value = []; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
   notice.value = ''
   error.value = ''
@@ -994,16 +1002,10 @@ const fetchRenewalQueue = async (page = 0) => {
 const loadRenewalQueue = (page = 0) => run(() => fetchRenewalQueue(page))
 const changeRenewal = (id, data) => run(async () => {
   await api('/admin/renewals/' + id, { method:'PUT', body:data })
+  renewalDecision.value = null
   await fetchRenewalQueue(renewalPage.value)
   notice.value = data.status === 'Approved' ? t('续租已批准，原租期已更新。') : t('续租已拒绝，原租期不变。')
 })
-const approveRenewal = id => {
-  if (confirm(t('批准后会延长原租期，不会增加库存占用。确认批准？'))) changeRenewal(id, {status:'Approved'})
-}
-const rejectRenewal = id => {
-  const reason = prompt(t('请填写拒绝续租的原因'))
-  if (reason?.trim()) changeRenewal(id, {status:'Rejected', reason:reason.trim()})
-}
 const downloadCsv = async (path, filename) => {
   const token = sessionStorage.getItem('rental.session')
   const response = await fetch('/api' + path, { headers: { Authorization: 'Bearer ' + token } })
