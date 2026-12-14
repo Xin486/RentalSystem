@@ -22,7 +22,7 @@
         </template>
       </div>
     </header>
-    <div v-if="(error || notice) && !showModal && !showServerAdminModal && !handoverOrder && !orderDecision && !renewalDecision" :class="['message', { 'message-error': error }]" :role="error ? 'alert' : 'status'">{{ error || notice }}</div>
+    <div v-if="(error || notice) && !showModal && !showServerAdminModal && !handoverOrder && !orderDecision && !renewalDecision && !withdrawal" :class="['message', { 'message-error': error }]" :role="error ? 'alert' : 'status'">{{ error || notice }}</div>
 
     <div v-if="!currentUser" class="auth-wrapper">
       <section class="auth-intro" aria-labelledby="signin-intro">
@@ -207,7 +207,7 @@
             <div class="renew-actions" v-if="app.status === 'Approved' || app.renewal_count">
               <button v-if="app.expires_at && app.renewal_price_cents && !app.pending_renewal_id" class="cancel-btn" @click="openRenewal(app)" :disabled="busy">{{ t('申请续租') }}</button>
               <span v-if="app.pending_renewal_id" class="lease-tag due_soon">{{ t('续租待审批') }}</span>
-              <button v-if="app.pending_renewal_id" class="cancel-btn" @click="withdrawRenewal(app.pending_renewal_id)" :disabled="busy">{{ t('撤回续租') }}</button>
+              <button v-if="app.pending_renewal_id" class="cancel-btn" @click="openWithdrawal(app, 'withdraw-renewal')" :disabled="busy">{{ t('撤回续租') }}</button>
             </div>
             <div v-if="renewalFor?.id === app.id" class="renew-panel">
               <h4>{{ t('申请续租') }}</h4>
@@ -220,7 +220,7 @@
             </div>
             <div class="order-card-actions"><button class="cancel-btn timeline-link" @click="openTimeline(app.id, app.server_name)">{{ t('查看工单时间线') }}</button>
             <button class="cancel-btn timeline-link" @click="openQuote(app)">{{ t('查看报价单') }}</button>
-              <button v-if="app.status === 'Pending'" class="cancel-btn" @click="cancelApp(app.id)" :disabled="busy">{{ t('撤回申请') }}</button>
+              <button v-if="app.status === 'Pending'" class="cancel-btn" @click="openWithdrawal(app, 'withdraw-order')" :disabled="busy">{{ t('撤回申请') }}</button>
             </div>
             <p v-if="app.reason">{{ t('拒绝原因：') }}{{ app.reason }}</p>
             <div v-if="app.status === 'Approved' && app.assigned_info" class="success-info">
@@ -514,6 +514,8 @@
         @close="orderDecision = null; error = ''" @decide="body => decide(orderDecision.order.id, body)" />
       <OrderDecision v-if="renewalDecision" :order="renewalDecision.entry" :mode="renewalDecision.mode" :busy="busy" :error="error"
         @close="renewalDecision = null; error = ''" @decide="body => changeRenewal(renewalDecision.entry.id, body)" />
+      <OrderDecision v-if="withdrawal" :order="withdrawal.order" :mode="withdrawal.mode" :busy="busy" :error="error"
+        @close="withdrawal = null; error = ''" @decide="confirmWithdrawal" />
       <OrderTimeline v-if="timeline" :order="timeline" :events="timeline.events" :page="timeline.page"
         :loading="timeline.loading" :error="timeline.error" :more="timeline.more"
         @close="timeline = null" @page="loadTimelinePage" />
@@ -563,6 +565,11 @@ const approvalDrafts = ref({})
 const handoverOrder = ref(null)
 const orderDecision = ref(null)
 const renewalDecision = ref(null)
+const withdrawal = ref(null)
+const openWithdrawal = (order, mode) => {
+  error.value = ''; notice.value = ''
+  withdrawal.value = { order, mode }
+}
 const openRenewalDecision = (entry, mode) => {
   error.value = ''; notice.value = ''
   renewalDecision.value = { entry, mode }
@@ -701,6 +708,7 @@ const clearSession = () => {
   handoverOrder.value = null
   orderDecision.value = null
   renewalDecision.value = null
+  withdrawal.value = null
   renewalFor.value = null; timeline.value = null; quoteOrder.value = null; renewalQueue.value = []; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
   notice.value = ''
   error.value = ''
@@ -857,10 +865,16 @@ const submitApply = () => run(async () => {
   await fetchMyData()
   notice.value = t('申请已提交，报价已保留，管理员审批后才会占用库存。')
 })
-const cancelApp = (id) => {
-  if (!confirm(t('撤回这条待审批申请？'))) return
-  run(async () => { await api('/me/applications/' + id + '/cancel', { method: 'POST' }); await fetchMyData(myPage.value); notice.value = t('申请已撤回。') })
-}
+const confirmWithdrawal = () => run(async () => {
+  const item = withdrawal.value
+  if (!item) return
+  const renewal = item.mode === 'withdraw-renewal'
+  const path = renewal ? '/me/renewals/' + item.order.pending_renewal_id : '/me/applications/' + item.order.id
+  await api(path + '/cancel', { method: 'POST' })
+  withdrawal.value = null
+  await fetchMyData(myPage.value)
+  notice.value = renewal ? t('续租已撤回，原租期不变。') : t('申请已撤回。')
+})
 const switchAdminTab = (tab) => {
   adminTab.value = tab
   if (tab === 'dashboard' || tab === 'applications') loadAdminData()
@@ -985,14 +999,6 @@ const submitRenewal = () => run(async () => {
   await fetchMyData(myPage.value)
   notice.value = t('续租申请已提交，等待管理员审批。')
 })
-const withdrawRenewal = renewal => {
-  if (!confirm(t('撤回这笔续租申请？原订单仍有效。'))) return
-  run(async () => {
-    await api('/me/renewals/' + renewal + '/cancel', { method:'POST' })
-    await fetchMyData(myPage.value)
-    notice.value = t('续租已撤回，原租期不变。')
-  })
-}
 const fetchRenewalQueue = async (page = 0) => {
   const result = await loadOrderPage(q => api('/admin/renewals?' + q), { status:renewalStatusFilter.value }, page, pageSize)
   renewalQueue.value = result.rows

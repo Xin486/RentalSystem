@@ -12,6 +12,8 @@ const actions = {
   complete: ['回收确认', '释放库存并结单'],
   'renew-approve': ['批准续租', '确认批准续租'],
   'renew-reject': ['拒绝续租', '确认拒绝续租'],
+  'withdraw-order': ['撤回申请', '确认撤回申请'],
+  'withdraw-renewal': ['撤回续租', '确认撤回续租'],
 }
 onMounted(() => dialog.value.showModal())
 function submit() {
@@ -19,6 +21,7 @@ function submit() {
   if (needsReason.value && reason.value.trim()) emit('decide',{status:'Rejected',reason:reason.value.trim()})
   if (props.mode === 'renew-approve') emit('decide',{status:'Approved'})
   if (props.mode === 'complete' && reclaimed.value) emit('decide',{status:'Completed'})
+  if (props.mode === 'withdraw-order' || props.mode === 'withdraw-renewal') emit('decide')
 }
 </script>
 
@@ -37,6 +40,8 @@ function submit() {
         <textarea autofocus id="decision-reason" class="flat-input" v-model="reason" required maxlength="500" rows="3" :disabled="busy"></textarea>
       </div>
       <p v-else-if="mode === 'renew-approve'">{{ t('批准只延长现有租期，同一台机器不会再扣一份库存。') }}</p>
+      <p v-else-if="mode === 'withdraw-order'">{{ t('撤回后不再审批，不占用库存。工单仍可在记录中查看。') }}</p>
+      <p v-else-if="mode === 'withdraw-renewal'">{{ t('仅撤回本次待审批续租，原订单和到期日不变。') }}</p>
       <template v-else>
         <p>{{ t('请先确认实际资源已回收。结单后库存会释放，交付说明会清除。') }}</p>
         <label class="decision-check"><input type="checkbox" v-model="reclaimed" :disabled="busy"> {{ t('我已确认实际资源已回收') }}</label>
