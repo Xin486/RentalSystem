@@ -48,6 +48,8 @@ export RENTAL_ADMIN_PASSWORD
 
 演示默认用 SQLite，只面向本机。不要用它评估生产并发。云电脑已有通过真实 PostgreSQL 验证的原生启动方式，参见 `deploy/cloud-native.sh`。
 
+原生部署首次启动必须显式提供可读的旧库快照。已部署实例缺少 PostgreSQL 数据时，启动器会拒绝初始化空库。先确认原运行目录和挂载，再从已验证备份恢复；不要删除部署标记绕过检查。
+
 ## 原生 PostgreSQL 停机备份
 
 仅适用于 `deploy/cloud-native.sh` 原生部署，不适用于正在运行的数据库或 Docker Compose 卷。维护窗口内先正常停止服务，然后运行：

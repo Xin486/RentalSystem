@@ -11,6 +11,20 @@ data="$root/pgdata"
 mkdir -p "$root"
 exec 8>"$root/stack.lock"
 flock -n 8 || { echo 'Stack already running.' >&2; exit 1; }
+if [[ -e "$root/legacy-copy-complete" || -e "$root/deployed-commit" ]] &&
+   [[ ! -s "$data/PG_VERSION" || ! -s "$data/global/pg_control" ]]; then
+  echo 'Existing deployment is missing PostgreSQL data; restore a verified backup before starting. Nothing was initialized.' >&2
+  exit 1
+fi
+if [[ -e "$data/PG_VERSION" && ! -s "$data/global/pg_control" ]]; then
+  echo 'PostgreSQL data is incomplete; refusing to start.' >&2
+  exit 1
+fi
+if [[ ! -e "$root/legacy-copy-complete" ]]; then
+  : "${RENTAL_LEGACY_SNAPSHOT:?First deployment requires an explicit legacy snapshot}"
+  [[ -s "$RENTAL_LEGACY_SNAPSHOT" && -f "$RENTAL_LEGACY_SNAPSHOT" && -r "$RENTAL_LEGACY_SNAPSHOT" ]] ||
+    { echo 'Legacy snapshot is missing or unreadable; nothing was initialized.' >&2; exit 1; }
+fi
 test -x "$pg/bin/postgres"
 test -x "$bin/api"
 test -x "$bin/reports"
@@ -42,7 +56,6 @@ export RENTAL_REPORT_DATABASE_URL="postgres://rental_report:$REPORT_SECRET@127.0
 export RENTAL_INTERNAL_TOKEN="$API_SECRET" RENTAL_REPORT_DB_PASSWORD="$REPORT_SECRET"
 export RENTAL_API_ADDR="127.0.0.1:18761" RENTAL_REPORT_ADDR="127.0.0.1:18762" RENTAL_REPORT_URL="http://127.0.0.1:18762" RENTAL_API_URL="http://127.0.0.1:18761" RENTAL_WEB_ADDR="127.0.0.1:8765" RENTAL_TRUST_EDGE=1
 if [[ ! -e "$root/legacy-copy-complete" ]]; then
-  : "${RENTAL_LEGACY_SNAPSHOT:?First deployment requires an explicit legacy snapshot}"
   "$bin/migrate" --sqlite-backup "$RENTAL_LEGACY_SNAPSHOT" >"$root/migrated-counts.json"
   touch "$root/legacy-copy-complete"
 fi

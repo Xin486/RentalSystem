@@ -26,6 +26,27 @@ cleanup(){
   rm -rf -- "$work"
 }
 trap cleanup EXIT
+verify_start_refuses(){
+  local path="$1" marker="$2"
+  if RENTAL_NATIVE_ROOT="$path" bash deploy/cloud-native.sh >"$work/refusal.out" 2>"$work/refusal.err"; then
+    echo "Startup unexpectedly allowed: $marker" >&2; exit 1
+  fi
+  grep -Fq "$marker" "$work/refusal.err"
+  test ! -e "$path/credentials.env"
+  test ! -e "$path/pgdata/global/pg_control"
+}
+unset RENTAL_LEGACY_SNAPSHOT
+mkdir -p "$work/missing" "$work/partial/pgdata" "$work/unmigrated/pgdata"
+touch "$work/missing/legacy-copy-complete" "$work/partial/deployed-commit"
+printf '18\n' >"$work/partial/pgdata/PG_VERSION"
+printf '18\n' >"$work/unmigrated/pgdata/PG_VERSION"
+verify_start_refuses "$work/missing" 'Existing deployment is missing PostgreSQL data'
+test ! -e "$work/missing/pgdata"
+verify_start_refuses "$work/partial" 'Existing deployment is missing PostgreSQL data'
+verify_start_refuses "$work/unmigrated" 'PostgreSQL data is incomplete'
+verify_start_refuses "$work/fresh" 'First deployment requires an explicit legacy snapshot'
+RENTAL_LEGACY_SNAPSHOT="$work/absent.snapshot" verify_start_refuses "$work/fresh" 'Legacy snapshot is missing or unreadable'
+test ! -e "$work/fresh/pgdata"
 pgport=${RENTAL_BACKUP_TEST_PG_PORT:-15749}
 apiport=${RENTAL_BACKUP_TEST_API_PORT:-18149}
 start_pg(){
