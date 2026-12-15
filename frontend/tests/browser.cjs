@@ -205,6 +205,22 @@ async function main() {
     await click('我的节点记录')
     await p.locator('.my-app-card .status-badge').getByText('待审批',{exact:true}).waitFor()
     const orderNumber = await p.locator('.order-facts').getByText(/^#\d+$/).innerText()
+    await p.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    const copyOrder = p.getByRole('button', {name:'复制工单号 '+orderNumber,exact:true})
+    await copyOrder.focus()
+    await p.keyboard.press('Enter')
+    await wait('已复制工单号')
+    assert.equal(await p.evaluate(() => navigator.clipboard.readText()),orderNumber)
+    await p.evaluate(() => { const clipboard = navigator.clipboard
+      clipboard.previousWrite = clipboard.writeText
+      clipboard.writeText = async () => { throw new Error('Permission denied') }
+    })
+    await p.setViewportSize({width:390,height:844})
+    await copyOrder.click()
+    await wait('无法自动复制，请手动选中工单号')
+    assert.ok(await p.locator('.my-app-card').first().evaluate(el => el.getBoundingClientRect().right <= innerWidth))
+    await p.evaluate(() => { navigator.clipboard.writeText = navigator.clipboard.previousWrite })
+    await p.setViewportSize({width:1440,height:1000})
     await click('撤回申请')
     const withdrawOrder = p.getByRole('dialog',{name:'撤回申请',exact:true})
     await withdrawOrder.getByText('工单 '+orderNumber,{exact:true}).waitFor()
@@ -239,6 +255,7 @@ async function main() {
     const ops = p.locator('.apps-tab')
     const opsStatus = ops.getByLabel('工单状态',{exact:true})
     const opsLookup = ops.getByLabel('按工单号查找',{exact:true})
+    await ops.getByRole('button',{name:'复制工单号 '+orderNumber,exact:true}).waitFor()
     const rows = ops.locator('tbody tr')
     const pager = ops.getByRole('button',{name:'下一页',exact:true})
     const mockedOrders = '**/api/admin/applications?*'

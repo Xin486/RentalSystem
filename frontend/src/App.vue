@@ -201,7 +201,7 @@
               <div><dt>{{ t('申请方') }}</dt><dd>{{ app.customer_name }}</dd></div>
               <div><dt>{{ t('周期') }}</dt><dd>{{ monthsText(app.duration_months) }}</dd></div>
               <div><dt>{{ t('租金报价') }}</dt><dd>¥{{ app.quoted_total }}</dd></div>
-              <div><dt>{{ t('工单') }}</dt><dd>#{{ app.id }}</dd></div>
+              <div><dt>{{ t('工单') }}</dt><dd><OrderNumber :id="app.id" /></dd></div>
             </dl>
             <p v-if="app.expires_at" class="lease-line">{{ t('到期：') }}{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></p>
             <div class="renew-actions" v-if="app.status === 'Approved' || app.renewal_count">
@@ -321,7 +321,7 @@
               <tbody role="rowgroup">
                 <tr role="row" v-for="app in allApplications" :key="app.id">
                   <td role="cell" :data-label="t('申请方')"><div class="user-name">{{ app.customer_name }}</div><div class="user-contact">{{ app.contact }}</div></td>
-                  <td role="cell" :data-label="t('需求机型')" class="bold-text">{{ app.server_name || t('已下架节点') }}<div class="user-contact">#{{ app.id }}</div></td>
+                  <td role="cell" :data-label="t('需求机型')" class="bold-text">{{ app.server_name || t('已下架节点') }}<div class="user-contact"><OrderNumber :id="app.id" /></div></td>
                   <td role="cell" :data-label="t('周期')">{{ monthsText(app.duration_months) }}<br>¥{{ app.quoted_total }}<details><summary>{{ t('申请用途') }}</summary>{{ app.usage_desc }}</details></td>
                   <td role="cell" :data-label="t('当前状态')"><span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span><div v-if="app.expires_at" class="lease-line">{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></div></td>
                   <td role="cell" :data-label="t('操作调度')" class="action-cell">
@@ -538,6 +538,7 @@ import OrderTimeline from './OrderTimeline.vue'
 import OrderQuote from './OrderQuote.vue'
 import CustomerNotices from './CustomerNotices.vue'
 import OrderLookup from './OrderLookup.vue'
+import OrderNumber from './OrderNumber.vue'
 import OrderDecision from './OrderDecision.vue'
 import { loadOrderPage } from './orderPages.mjs'
 import { filterInventory } from './inventoryFilters.mjs'

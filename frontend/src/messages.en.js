@@ -1,5 +1,8 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "复制工单号 #{id}": "Copy order number #{id}",
+  "已复制工单号": "Order number copied",
+  "无法自动复制，请手动选中工单号": "Copy unavailable. Select the order number to copy it manually.",
   "整台月租": "Whole node monthly rent",
   "仅看不同规格": "Differences only",
   "当前机型的展示规格没有差异。": "The selected models have identical displayed specifications.",
