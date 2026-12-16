@@ -361,7 +361,7 @@
                     <button class="btn-reject" :disabled="busy" @click="openRenewalDecision(entry, 'renew-reject')">{{ t('拒绝续租') }}</button>
                   </div>
                   <span v-else>{{ entry.status === 'Approved' ? t('已批准') : labels[entry.status] }}<span v-if="entry.decided_by_username"> · {{ entry.decided_by_username }}</span><span v-if="entry.reason"> · {{ entry.reason }}</span></span>
-                  <div><button class="btn-edit" @click="openTimeline(entry.application_id, entry.server_name)">{{ t('查看工单时间线') }}</button></div></td>
+                  <div class="renew-actions"><button type="button" class="btn-edit" :disabled="busy" @click="openOriginalOrder(entry.application_id)">{{ t('查看原工单') }}</button><button type="button" class="btn-edit" @click="openTimeline(entry.application_id, entry.server_name)">{{ t('查看工单时间线') }}</button></div></td>
                 </tr>
                 <tr role="row" v-if="!renewalQueue.length"><td colspan="4">{{ t('暂无续租申请') }}</td></tr>
               </tbody>
@@ -824,6 +824,13 @@ const changeStatusFilter = () => {
 }
 const changeRentFilter = () => {
   if (adminRentFilter.value) statusFilter.value = 'Approved'
+  loadAdminData()
+}
+const openOriginalOrder = id => {
+  adminOrderID.value = String(id)
+  statusFilter.value = ''; adminRentFilter.value = ''
+  createdFrom.value = ''; createdTo.value = ''
+  adminTab.value = 'applications'
   loadAdminData()
 }
 const openPendingOrders = () => {

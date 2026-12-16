@@ -1,5 +1,6 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "查看原工单": "Open original order",
   "复制工单号 #{id}": "Copy order number #{id}",
   "已复制工单号": "Order number copied",
   "无法自动复制，请手动选中工单号": "Copy unavailable. Select the order number to copy it manually.",
