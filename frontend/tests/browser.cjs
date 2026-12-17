@@ -408,6 +408,11 @@ async function main() {
     await noticeButton.click()
     await delivery.getByText('已读',{exact:true}).waitFor()
     assert.equal(await inbox.locator('li').count(),2)
+    // Legacy filters must not hide the originating order when jumping from its customer notice.
+    await inbox.getByRole('button',{name:'关闭',exact:true}).click()
+    await p.getByLabel('记录状态',{exact:true}).selectOption('Rejected')
+    await wait('没有符合筛选的申请')
+    await noticeButton.click()
     await renewalNotice.getByRole('button',{name:'查看工单时间线',exact:true}).click()
     await flow.getByText('续租已批准', {exact:true}).waitFor()
     await flow.getByText(/新到期：/).waitFor()
@@ -417,7 +422,20 @@ async function main() {
     assert.equal(await flow.getByText(/处理人：/).count(), 0)
     assert.ok(await flow.evaluate(e=>e.getBoundingClientRect().width < window.innerWidth), 'mobile timeline overflows')
     if (preview) await p.screenshot({path:path.join(preview,'07-mobile-timeline.png'),animations:'disabled'})
-    await flow.getByRole('button',{name:'关闭',exact:true}).click()
+    const customerOrderId = Number((await flow.locator('.timeline-heading p').innerText()).match(/#(\d+)/)[1])
+    const [customerOrigin] = await Promise.all([
+      p.waitForResponse(r => {const url = new URL(r.url()); return url.pathname === '/api/me/applications' && url.searchParams.get('order_id') === String(customerOrderId)}),
+      flow.getByRole('button',{name:'查看原工单',exact:true}).click(),
+    ])
+    assert.ok(customerOrigin.ok())
+    assert.equal(new URL(customerOrigin.url()).searchParams.has('status'),false)
+    assert.equal(new URL(customerOrigin.url()).searchParams.has('rental_window'),false)
+    await flow.waitFor({state:'hidden'})
+    assert.equal(await p.getByLabel('记录状态',{exact:true}).inputValue(),'')
+    await p.locator('.my-app-card').first().waitFor()
+    assert.equal(await p.locator('.my-app-card').count(),1)
+    await p.locator('.my-app-card').getByRole('button',{name:'复制工单号 #'+customerOrderId,exact:true}).waitFor()
+    await p.getByRole('button',{name:'站内通知，1 条未读',exact:true}).waitFor()
     await click('申请续租')
     await p.getByLabel('续租备注', { exact: true }).fill('E2E 拒绝测试')
     await click('提交续租')

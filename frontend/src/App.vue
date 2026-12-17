@@ -184,7 +184,7 @@
       </section>
 
       <section v-if="clientTab === 'my_apps'" class="my-apps-container">
-        <header class="studio-heading orders-heading"><h2>{{ t('我的节点记录') }}</h2><p>{{ t('在这里查看申请状态、交付信息和续租。') }}</p></header>
+        <header class="studio-heading orders-heading"><h2 ref="customerRecordsHeading" tabindex="-1">{{ t('我的节点记录') }}</h2><p>{{ t('在这里查看申请状态、交付信息和续租。') }}</p></header>
         <OrderLookup :value="myOrderID" :busy="busy" @search="id => { myOrderID = id; loadMyApps() }" />
         <div class="tools-row record-filters">
           <label>{{ t('记录状态') }} <select :aria-label="t('记录状态')" v-model="myStatusFilter" class="flat-input" :disabled="busy" @change="changeMyStatus"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label>
@@ -518,7 +518,7 @@
         @close="withdrawal = null; error = ''" @decide="confirmWithdrawal" />
       <OrderTimeline v-if="timeline" :order="timeline" :events="timeline.events" :page="timeline.page"
         :loading="timeline.loading" :error="timeline.error" :more="timeline.more"
-        @close="timeline = null" @page="loadTimelinePage" />
+        @close="timeline = null" @page="loadTimelinePage" @open-order="viewCustomerOrder" />
       <OrderQuote v-if="quoteOrder" :order="quoteOrder" @close="quoteOrder = null" />
       <CustomerNotices v-if="inboxOpen" :items="noticeItems" :loading="noticeLoading" :error="noticeError" :saving="noticeSaving"
         @close="inboxOpen = false" @refresh="refreshNotices" @read="markNoticeRead" @order="viewNoticeOrder" />
@@ -555,6 +555,7 @@ const inventoryState = ref('')
 const visibleInventory = computed(() => filterInventory(servers.value, inventorySearch.value, inventoryState.value))
 const resetInventoryFilters = () => { inventorySearch.value = ''; inventoryState.value = '' }
 const myApplications = ref([])
+const customerRecordsHeading = ref(null)
 const showModal = ref(false)
 const selectedServer = ref(null)
 const blankApply = () => ({ customer_name: '', contact: '', usage_desc: '', duration_months: 1 })
@@ -962,11 +963,24 @@ const markNoticeRead = async n => {
 const viewNoticeOrder = async n => {
   inboxOpen.value = false
   await nextTick()
-  if (currentUser.value?.role === 'user') openTimeline(n.application_id, n.server_name)
+  if (currentUser.value?.role === 'user') openTimeline(n.application_id, n.server_name, true)
 }
-const openTimeline = (id, name) => {
+const viewCustomerOrder = () => {
+  const order = timeline.value
+  if (!order?.fromNotice || order.loading || order.error || currentUser.value?.role !== 'user' || busy.value) return
+  return run(async () => {
+    timeline.value = null
+    myStatusFilter.value = ''; myRentFilter.value = ''; myOrderID.value = String(order.id)
+    myApplications.value = []; myPage.value = 0; myHasMore.value = false
+    clientTab.value = 'my_apps'
+    await nextTick()
+    customerRecordsHeading.value?.focus()
+    await fetchMyData()
+  })
+}
+const openTimeline = (id, name, fromNotice = false) => {
   const scope = currentUser.value?.role === 'admin' ? 'admin' : 'me'
-  timeline.value = { id, name, scope, events: [], page: 0, loading: false, error: '', more: false }
+  timeline.value = { id, name, scope, fromNotice, events: [], page: 0, loading: false, error: '', more: false }
   loadTimelinePage(0)
 }
 const openServerModal = (server) => {

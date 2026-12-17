@@ -3,7 +3,7 @@ import { t, language } from './i18n.js'
 import { computed, onMounted, ref } from 'vue'
 
 defineProps({ order: { type: Object, required: true }, events: Array, page: Number, loading: Boolean, error: String, more: Boolean })
-const emit = defineEmits(['close', 'page'])
+const emit = defineEmits(['close', 'page', 'open-order'])
 const dialog = ref(null)
 onMounted(() => dialog.value.showModal())
 
@@ -22,7 +22,10 @@ const stamp = value => {
   <dialog ref="dialog" class="timeline" aria-labelledby="timeline-title" @close="emit('close')">
     <header class="timeline-heading">
       <div><p>{{ t('工单 #') }}{{ order.id }} · {{ order.name || t('算力节点') }}</p><h2 id="timeline-title">{{ t('工单时间线') }}</h2></div>
-      <button type="button" autofocus @click="dialog.close()">{{ t('关闭') }}</button>
+      <div class="timeline-actions">
+        <button v-if="order.fromNotice" type="button" :disabled="loading || !!error" @click="emit('open-order')">{{ t('查看原工单') }}</button>
+        <button type="button" autofocus @click="dialog.close()">{{ t('关闭') }}</button>
+      </div>
     </header>
     <p v-if="loading" class="timeline-state" role="status">{{ t('正在读取记录…') }}</p>
     <div v-else-if="error" class="timeline-state">
@@ -51,6 +54,8 @@ const stamp = value => {
 .timeline::backdrop { background:#142b22a0; }
 .timeline-heading,.timeline-row,.timeline-footer { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; }
 .timeline-heading { align-items:center; }
+.timeline-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.timeline-actions button { min-height:44px; }
 .timeline-heading p { margin:0 0 4px; font-size:13px; color:var(--muted); }
 .timeline-heading h2 { margin:0; font-size:24px; }
 .timeline button { font:inherit; font-size:13px; font-weight:650; color:var(--accent-dark); background:#fff; border:1px solid var(--stroke); border-radius:7px; padding:8px 12px; cursor:pointer; }
