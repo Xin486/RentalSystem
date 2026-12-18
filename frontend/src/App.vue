@@ -331,7 +331,8 @@
                     </div>
                     <div v-else class="action-finished">
                       <span v-if="app.reason">{{ app.reason }}</span>
-                      <button v-if="app.status === 'Approved'" class="btn-reject" :disabled="busy" @click="openOrderDecision(app, 'complete')">{{ t('确认回收并结单') }}</button>
+                      <button v-if="app.status === 'Approved' && app.pending_renewal_id" class="btn-edit" :disabled="busy" @click="switchAdminTab('renewals')">{{ t('查看待审批续租') }}</button>
+                      <button v-else-if="app.status === 'Approved'" class="btn-reject" :disabled="busy" @click="openOrderDecision(app, 'complete')">{{ t('确认回收并结单') }}</button>
                     </div>
                     <button class="btn-edit" @click="openTimeline(app.id, app.server_name)">{{ t('查看工单时间线') }}</button>
                     <button class="btn-edit" @click="openQuote(app)">{{ t('查看报价单') }}</button>

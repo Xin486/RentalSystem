@@ -406,6 +406,7 @@ export default {
   "月租必须大于零": "The monthly rate must be greater than zero.",
   "月租最多八位整数和两位小数": "Use at most eight digits before the decimal and two after it.",
   "月租格式错误": "Invalid monthly rate format.",
+  "查看待审批续租": "View pending renewals",
   "此工单有待处理的续租申请，请先处理再结单": "Resolve the pending renewal before closing this order.",
   "此机型已有一条待审批申请": "You already have a pending request for this model.",
   "用户名格式不正确": "Invalid username format.",
