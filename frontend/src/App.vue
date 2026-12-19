@@ -331,7 +331,7 @@
                     </div>
                     <div v-else class="action-finished">
                       <span v-if="app.reason">{{ app.reason }}</span>
-                      <button v-if="app.status === 'Approved' && app.pending_renewal_id" class="btn-edit" :disabled="busy" @click="switchAdminTab('renewals')">{{ t('查看待审批续租') }}</button>
+                      <button v-if="app.status === 'Approved' && app.pending_renewal_id" class="btn-edit" :disabled="busy" @click="openPendingRenewal(app.pending_renewal_id)">{{ t('查看待审批续租') }}</button>
                       <button v-else-if="app.status === 'Approved'" class="btn-reject" :disabled="busy" @click="openOrderDecision(app, 'complete')">{{ t('确认回收并结单') }}</button>
                     </div>
                     <button class="btn-edit" @click="openTimeline(app.id, app.server_name)">{{ t('查看工单时间线') }}</button>
@@ -348,7 +348,8 @@
         <div v-if="adminTab === 'renewals'" class="apps-tab">
           <h2 class="page-title">{{ t('续租审批') }}</h2>
           <p>{{ t('批准只延长现有租期，同一台机器不会再扣一份库存。') }}</p>
-          <div class="tools-row"><label>{{ t('续租状态') }} <select :aria-label="t('续租状态')" class="flat-input" v-model="renewalStatusFilter" :disabled="busy" @change="loadRenewalQueue()"><option value="Pending">{{ t('待审批') }}</option><option value="Approved">{{ t('已批准') }}</option><option value="Rejected">{{ t('已拒绝') }}</option><option value="Cancelled">{{ t('已撤回') }}</option></select></label></div>
+          <div v-if="targetRenewalID" class="tools-row"><span>{{ t('续租申请 #{id}', { id: targetRenewalID }) }}</span><button class="cancel-btn" type="button" :disabled="busy" @click="switchAdminTab('renewals')">{{ t('返回续租列表') }}</button></div>
+          <div v-else class="tools-row"><label>{{ t('续租状态') }} <select :aria-label="t('续租状态')" class="flat-input" v-model="renewalStatusFilter" :disabled="busy" @change="loadRenewalQueue()"><option value="Pending">{{ t('待审批') }}</option><option value="Approved">{{ t('已批准') }}</option><option value="Rejected">{{ t('已拒绝') }}</option><option value="Cancelled">{{ t('已撤回') }}</option></select></label></div>
           <div class="table-container">
             <table class="data-table" role="table">
               <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{{ t('申请') }}</th><th role="columnheader" scope="col">{{ t('续租报价') }}</th><th role="columnheader" scope="col">{{ t('租期') }}</th><th role="columnheader" scope="col">{{ t('处理') }}</th></tr></thead>
@@ -364,7 +365,7 @@
                   <span v-else>{{ entry.status === 'Approved' ? t('已批准') : labels[entry.status] }}<span v-if="entry.decided_by_username"> · {{ entry.decided_by_username }}</span><span v-if="entry.reason"> · {{ entry.reason }}</span></span>
                   <div class="renew-actions"><button type="button" class="btn-edit" :disabled="busy" @click="openOriginalOrder(entry.application_id)">{{ t('查看原工单') }}</button><button type="button" class="btn-edit" @click="openTimeline(entry.application_id, entry.server_name)">{{ t('查看工单时间线') }}</button></div></td>
                 </tr>
-                <tr role="row" v-if="!renewalQueue.length"><td colspan="4">{{ t('暂无续租申请') }}</td></tr>
+                <tr role="row" v-if="!renewalQueue.length"><td colspan="4">{{ busy ? t('加载中…') : targetRenewalID ? t('暂无此续租申请') : t('暂无续租申请') }}</td></tr>
               </tbody>
             </table>
           </div>
@@ -593,6 +594,7 @@ let noticeSession = 0
 const timelinePageSize = 20
 const renewalQueue = ref([])
 const renewalStatusFilter = ref('Pending')
+const targetRenewalID = ref(null)
 const renewalPage = ref(0)
 const monthlyFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 })
 const monthlyWithCents = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -712,7 +714,7 @@ const clearSession = () => {
   orderDecision.value = null
   renewalDecision.value = null
   withdrawal.value = null
-  renewalFor.value = null; timeline.value = null; quoteOrder.value = null; renewalQueue.value = []; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
+  renewalFor.value = null; timeline.value = null; quoteOrder.value = null; renewalQueue.value = []; targetRenewalID.value = null; renewalStatusFilter.value = 'Pending'; renewalPage.value = 0
   notice.value = ''
   error.value = ''
   authForm.value = { username: '', password: '' }
@@ -740,7 +742,7 @@ const api = async (path, { method = 'GET', body } = {}) => {
   if (!response.ok) {
     if (response.status === 401 && token) clearSession()
     const detail = serviceMessage(data.detail, response.status === 422 ? '请检查输入格式、长度和数值范围。' : '请求未成功，请稍后重试。')
-    throw new Error(detail)
+    throw Object.assign(new Error(detail), { status: response.status })
   }
   return data
 }
@@ -889,7 +891,10 @@ const switchAdminTab = (tab) => {
   adminTab.value = tab
   if (tab === 'dashboard' || tab === 'applications') loadAdminData()
   if (tab === 'products') fetchServers()
-  if (tab === 'renewals') { renewalStatusFilter.value = 'Pending'; loadRenewalQueue() }
+  if (tab === 'renewals') {
+    if (targetRenewalID.value) renewalQueue.value = []
+    targetRenewalID.value = null; renewalStatusFilter.value = 'Pending'; loadRenewalQueue()
+  }
 }
 const decide = (id, body) => run(async () => {
   await api('/admin/applications/' + id, { method: 'PUT', body })
@@ -1022,7 +1027,19 @@ const submitRenewal = () => run(async () => {
   await fetchMyData(myPage.value)
   notice.value = t('续租申请已提交，等待管理员审批。')
 })
+const openPendingRenewal = id => run(async () => {
+  targetRenewalID.value = id
+  renewalQueue.value = []
+  renewalPage.value = 0; renewalHasMore.value = false
+  adminTab.value = 'renewals'
+  await fetchRenewalQueue()
+})
 const fetchRenewalQueue = async (page = 0) => {
+  if (targetRenewalID.value) {
+    const entry = await api('/admin/renewals/' + targetRenewalID.value)
+    renewalQueue.value = [entry]
+    return
+  }
   const result = await loadOrderPage(q => api('/admin/renewals?' + q), { status:renewalStatusFilter.value }, page, pageSize)
   renewalQueue.value = result.rows
   renewalHasMore.value = result.hasMore
@@ -1030,7 +1047,18 @@ const fetchRenewalQueue = async (page = 0) => {
 }
 const loadRenewalQueue = (page = 0) => run(() => fetchRenewalQueue(page))
 const changeRenewal = (id, data) => run(async () => {
-  await api('/admin/renewals/' + id, { method:'PUT', body:data })
+  try {
+    await api('/admin/renewals/' + id, { method:'PUT', body:data })
+  } catch (e) {
+    if (targetRenewalID.value !== id || e.status !== 409) throw e
+    // A second administrator or the customer may already have handled this one.
+    const updated = await api('/admin/renewals/' + id)
+    if (updated.status === 'Pending') throw e
+    renewalQueue.value = [updated]
+    renewalDecision.value = null
+    notice.value = t('此续租状态已更新，已显示最新结果。')
+    return
+  }
   renewalDecision.value = null
   await fetchRenewalQueue(renewalPage.value)
   notice.value = data.status === 'Approved' ? t('续租已批准，原租期已更新。') : t('续租已拒绝，原租期不变。')

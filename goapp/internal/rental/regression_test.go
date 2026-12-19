@@ -151,8 +151,31 @@ func regressions(t *testing.T, dsn string) {
 		check(t, c.call("POST", fmt.Sprintf("/api/me/renewals/%.0f/cancel", r["id"]), u, nil), 200)
 		r = check(t, c.call("POST", p, u, quote), 201)
 		decision := fmt.Sprintf("/api/admin/renewals/%.0f", r["id"])
+		check(t, c.call("GET", decision, "", nil), 401)
+		check(t, c.call("GET", decision, u, nil), 403)
+		check(t, c.call("GET", "/api/admin/renewals/999999999", admin, nil), 404)
+		s.Write(context.Background(), func(q sessionDB) {
+			for i := 0; i < 26; i++ {
+				clone := q.one(`INSERT INTO applications(server_id,user_id,server_name,price_cents,customer_name,contact,usage_desc,duration_months,status,created_at,decided_at)
+				 SELECT server_id,user_id,server_name,price_cents,customer_name,contact,usage_desc,duration_months,status,created_at,decided_at
+				 FROM applications WHERE id=? RETURNING id`, one)
+				q.exec("INSERT INTO renewals(application_id,months,price_cents,base_expires_at,requested_at) VALUES(?,?,?,?,?)", clone["id"], 1, row["renewal_price_cents"], row["expires_at"], row["expires_at"])
+			}
+		})
+		first := array(t, c.call("GET", "/api/admin/renewals?limit=25", admin, nil))
+		if len(first) != 25 || first[len(first)-1]["id"].(float64) <= r["id"].(float64) {
+			t.Fatal("expected renewal outside first page")
+		}
+		exact := check(t, c.call("GET", decision, admin, nil), 200)
+		if exact["id"] != r["id"] || exact["status"] != "Pending" || exact["quoted_total"] == "" {
+			t.Fatal(exact)
+		}
 		check(t, c.call("PUT", decision, admin, Bag{"status": "Rejected"}), 422)
 		check(t, c.call("PUT", decision, admin, Bag{"status": "Rejected", "reason": "验收拒绝"}), 200)
+		check(t, c.call("PUT", decision, admin, Bag{"status": "Approved"}), 409)
+		if v := check(t, c.call("GET", decision, admin, nil), 200); v["status"] != "Rejected" || v["reason"] != "验收拒绝" {
+			t.Fatal(v)
+		}
 		records := array(t, c.call("GET", p, u, nil))
 		if len(records) != 2 || records[0]["status"] != "Rejected" || records[1]["status"] != "Cancelled" {
 			t.Fatal(records)

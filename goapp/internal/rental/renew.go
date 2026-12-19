@@ -19,6 +19,10 @@ func renewalRows(q sessionDB, s string, args ...any) []Bag {
 func currentExpiry(q sessionDB, n int64) string {
 	return str(q.one("SELECT "+effective+" AS expiry FROM applications a WHERE a.id=?", n)["expiry"])
 }
+
+const adminRenewalSelect = `SELECT r.*,a.server_name,a.customer_name,` + effective + ` AS current_expires_at,u.username AS decided_by_username
+  FROM renewals r JOIN applications a ON a.id=r.application_id LEFT JOIN users u ON u.id=r.decided_by`
+
 func (a *api) renewalRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/me/applications/{id}/renewals", func(w http.ResponseWriter, r *http.Request) {
 		u := a.user(r)
@@ -81,9 +85,15 @@ func (a *api) renewalRoutes(m *http.ServeMux) {
 		}
 		choice(s, "Pending", "Approved", "Rejected", "Cancelled")
 		q := a.s.Read(r.Context())
-		ok(w, renewalRows(q, `SELECT r.*,a.server_name,a.customer_name,`+effective+` AS current_expires_at,u.username AS decided_by_username
-  FROM renewals r JOIN applications a ON a.id=r.application_id LEFT JOIN users u ON u.id=r.decided_by
-  WHERE r.status=? ORDER BY r.id DESC LIMIT ? OFFSET ?`, s, limit(r, "limit", 25, 1, 100), limit(r, "offset", 0, 0, 1000000)))
+		ok(w, renewalRows(q, adminRenewalSelect+" WHERE r.status=? ORDER BY r.id DESC LIMIT ? OFFSET ?", s, limit(r, "limit", 25, 1, 100), limit(r, "offset", 0, 0, 1000000)))
+	})
+	m.HandleFunc("GET /api/admin/renewals/{id}", func(w http.ResponseWriter, r *http.Request) {
+		a.admin(r)
+		rows := renewalRows(a.s.Read(r.Context()), adminRenewalSelect+" WHERE r.id=?", id(r))
+		if len(rows) == 0 {
+			fail(404, "续租申请不存在")
+		}
+		ok(w, rows[0])
 	})
 	m.HandleFunc("PUT /api/admin/renewals/{id}", func(w http.ResponseWriter, r *http.Request) {
 		u := a.admin(r)
