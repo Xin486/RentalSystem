@@ -60,6 +60,14 @@ RENTAL_NATIVE_ROOT=/path/to/runtime bash deploy/cloud-backup.sh
 
 脚本持有启动锁，确认数据库停止后才复制。输出为运行目录 `backups/` 下的独立目录，含 `pgdata.tar.gz` 和 `SHA256SUMS`。备份含业务数据，按敏感数据保存，勿提交 Git 或公开分享。运行目录的凭据配置不在包内，应由负责人单独安全保管。带外置表空间或 WAL 符号链接的数据库会被拒绝。
 
+默认路径与数据库共用运行目录。要防止运行盘、临时工作区或整个实例丢失时备份一起消失，先挂载独立持久存储，确认 `findmnt --target /mnt/rental-backup` 指向预期卷，在上面由运行用户准备权限为 `0700` 的专用子目录，再执行：
+
+```bash
+RENTAL_NATIVE_ROOT=/path/to/runtime RENTAL_BACKUP_DIR=/mnt/rental-backup/private bash deploy/cloud-backup.sh
+```
+
+目的地必须是运行目录外已存在的绝对路径，不接受符号链接；配置无效会直接报错，不会回退到本地。脚本不会创建挂载点，也不能判断该挂载是否为独立持久存储。首次使用前从该目的地做一次隔离恢复。
+
 恢复演练先在备份目录运行 `sha256sum -c SHA256SUMS`，再解包到独立空目录。使用兼容的 PostgreSQL 版本、独立端口和授权的凭据启动副本，验证 API 和只读报表。不要直接覆盖现有数据目录。脚本不会关闭服务、初始化数据库或自动执行恢复。
 
 ## 从 1.3 迁移

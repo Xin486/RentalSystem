@@ -22,9 +22,20 @@ else
 fi
 links=$(find "$data" -type l -print -quit)
 [[ -z "$links" ]] || fail 'PGDATA contains a symlink; back up external tablespaces or WAL separately.'
-[[ ! -L "$root/backups" ]] || fail 'Refusing a symlinked backup directory.'
-mkdir -p -- "$root/backups"
-stage=$(mktemp -d "$root/backups/.partial-XXXXXXXX")
+if [[ -v RENTAL_BACKUP_DIR ]]; then
+  [[ "$RENTAL_BACKUP_DIR" = /* ]] || fail 'Backup directory must be an absolute path.'
+  [[ -d "$RENTAL_BACKUP_DIR" ]] || fail 'External backup directory must already exist; check the backup mount.'
+  backup_dir=$(realpath -e -- "$RENTAL_BACKUP_DIR")
+  [[ "${RENTAL_BACKUP_DIR%/}" = "$backup_dir" ]] || fail 'Use the canonical backup directory, without symlinks.'
+  case "$backup_dir/" in "$root/"*) fail 'External backup directory must be outside the native runtime.';; esac
+  [[ -O "$backup_dir" && "$(stat -c %a -- "$backup_dir")" = 700 ]] ||
+    fail 'External backup directory must be owned by the backup user and have mode 0700.'
+else
+  backup_dir="$root/backups"
+  [[ ! -L "$backup_dir" ]] || fail 'Refusing a symlinked backup directory.'
+  mkdir -p -- "$backup_dir"
+fi
+stage=$(mktemp -d "$backup_dir/.partial-XXXXXXXX")
 cleanup(){ rm -rf -- "$stage"; }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -32,7 +43,7 @@ trap 'exit 143' TERM
 tar --exclude=pgdata/postmaster.pid -C "$root" -czf "$stage/pgdata.tar.gz" pgdata
 tar -C "$root" -dzf "$stage/pgdata.tar.gz"
 (cd "$stage"; sha256sum pgdata.tar.gz > SHA256SUMS; sha256sum -c SHA256SUMS >&2)
-out="$root/backups/native-$(date -u +%Y%m%dT%H%M%SZ)-${stage##*-}"
+out="$backup_dir/native-$(date -u +%Y%m%dT%H%M%SZ)-${stage##*-}"
 mv -T --no-clobber -- "$stage" "$out"
 [[ ! -e "$stage" ]] || fail 'Backup destination already exists.'
 trap - EXIT

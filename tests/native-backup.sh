@@ -35,7 +35,7 @@ verify_start_refuses(){
   test ! -e "$path/credentials.env"
   test ! -e "$path/pgdata/global/pg_control"
 }
-unset RENTAL_LEGACY_SNAPSHOT
+unset RENTAL_LEGACY_SNAPSHOT RENTAL_BACKUP_DIR
 mkdir -p "$work/missing" "$work/partial/pgdata" "$work/unmigrated/pgdata"
 touch "$work/missing/legacy-copy-complete" "$work/partial/deployed-commit"
 printf '18\n' >"$work/partial/pgdata/PG_VERSION"
@@ -86,7 +86,22 @@ flock "$root/stack.lock" bash -c 'if bash deploy/cloud-backup.sh >"$1" 2>"$2"; t
 ln -s "$work" "$root/pgdata/reject-external"
 refuse 'PGDATA contains a symlink'
 rm -- "$root/pgdata/reject-external"
-backup=$(bash deploy/cloud-backup.sh)
+default_backup=$(bash deploy/cloud-backup.sh)
+[[ "$default_backup" = "$root/backups/native-"* ]]
+(cd "$default_backup"; sha256sum -c SHA256SUMS)
+mkdir -m 700 "$work/backup volume"
+mkdir -m 755 "$work/shared-backup"
+ln -s "$work/backup volume" "$work/backup-link"
+RENTAL_BACKUP_DIR=relative refuse 'must be an absolute path'
+RENTAL_BACKUP_DIR="$work/not-mounted" refuse 'must already exist'
+test ! -e "$work/not-mounted"
+RENTAL_BACKUP_DIR="$root/pgdata" refuse 'must be outside the native runtime'
+RENTAL_BACKUP_DIR="$work/backup-link/" refuse 'without symlinks'
+RENTAL_BACKUP_DIR="$work/shared-backup" refuse 'have mode 0700'
+backup=$(RENTAL_BACKUP_DIR="$work/backup volume" bash deploy/cloud-backup.sh)
+[[ "$backup" = "$work/backup volume/native-"* ]]
+test "$(find "$root/backups" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1
+test "$(find "$work/backup volume" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1
 test "$(stat -c '%a' "$backup")" = 700
 test "$(stat -c '%a' "$backup/pgdata.tar.gz")" = 600
 (cd "$backup"; sha256sum -c SHA256SUMS)
