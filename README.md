@@ -66,7 +66,17 @@ RENTAL_NATIVE_ROOT=/path/to/runtime bash deploy/cloud-backup.sh
 RENTAL_NATIVE_ROOT=/path/to/runtime RENTAL_BACKUP_DIR=/mnt/rental-backup/private bash deploy/cloud-backup.sh
 ```
 
-目的地必须是运行目录外已存在的绝对路径，不接受符号链接；配置无效会直接报错，不会回退到本地。脚本不会创建挂载点，也不能判断该挂载是否为独立持久存储。首次使用前从该目的地做一次隔离恢复。
+目的地必须是运行目录外已存在的绝对路径，不接受符号链接；配置无效会直接报错，不会回退到本地。对于依赖挂载的定时备份，建议额外开启严格检查：
+
+```bash
+RENTAL_NATIVE_ROOT=/path/to/runtime \
+RENTAL_BACKUP_DIR=/mnt/rental-backup/private \
+RENTAL_BACKUP_MOUNT=/mnt/rental-backup \
+RENTAL_BACKUP_SOURCE='nas.example:/rental-backup' \
+bash deploy/cloud-backup.sh
+```
+
+将示例中的源替换为已核实的 `findmnt -n -o SOURCE -T /mnt/rental-backup/private` 输出。严格模式拒绝缺失的挂载、错误的源或被子挂载覆盖的目录；只设置两个严格参数中的一个也会报错。未开启时仍兼容原来的备份路径配置。脚本不会创建挂载点，核对挂载也不能证明存储能独立保留；首次使用前应从该目的地做一次隔离恢复。
 
 恢复演练先在备份目录运行 `sha256sum -c SHA256SUMS`，再解包到独立空目录。使用兼容的 PostgreSQL 版本、独立端口和授权的凭据启动副本，验证 API 和只读报表。不要直接覆盖现有数据目录。脚本不会关闭服务、初始化数据库或自动执行恢复。
 

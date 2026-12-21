@@ -35,7 +35,33 @@ else
   [[ ! -L "$backup_dir" ]] || fail 'Refusing a symlinked backup directory.'
   mkdir -p -- "$backup_dir"
 fi
-stage=$(mktemp -d "$backup_dir/.partial-XXXXXXXX")
+verify_backup_mount(){
+  local actual_mount actual_source
+  [[ "$backup_dir" -ef . ]] || fail 'The backup directory changed while preparing the backup.'
+  actual_mount=$(findmnt -n -o TARGET -T "$backup_dir") ||
+    fail 'Could not identify the filesystem containing the backup directory.'
+  [[ "$actual_mount" = "$mount" ]] || fail 'Expected backup mount is absent or the directory is on a different mount.'
+  actual_source=$(findmnt -n -o SOURCE -T "$backup_dir") ||
+    fail 'Could not identify the backup mount source.'
+  [[ "$actual_source" = "$RENTAL_BACKUP_SOURCE" ]] || fail 'Backup mount source does not match the expected source.'
+}
+strict=0
+if [[ -v RENTAL_BACKUP_MOUNT || -v RENTAL_BACKUP_SOURCE ]]; then
+  [[ -n "${RENTAL_BACKUP_DIR:-}" && -n "${RENTAL_BACKUP_MOUNT:-}" && -n "${RENTAL_BACKUP_SOURCE:-}" ]] ||
+    fail 'Strict mount checking requires RENTAL_BACKUP_DIR, RENTAL_BACKUP_MOUNT and RENTAL_BACKUP_SOURCE together.'
+  [[ "$RENTAL_BACKUP_MOUNT" = /* && -d "$RENTAL_BACKUP_MOUNT" ]] ||
+    fail 'Expected backup mount must be an existing absolute directory.'
+  mount=$(realpath -e -- "$RENTAL_BACKUP_MOUNT")
+  [[ "$mount" != / && "$mount" = "${RENTAL_BACKUP_MOUNT%/}" ]] ||
+    fail 'Use a canonical backup mount path other than /, without symlinks.'
+  case "$backup_dir/" in "$mount/"*) ;; *) fail 'Backup directory must be on the expected mount.';; esac
+  command -v findmnt >/dev/null || fail 'findmnt is required for strict mount checking.'
+  strict=1
+fi
+# Keep relative writes on the checked directory even if the mount path is moved.
+cd -- "$backup_dir"
+if ((strict)); then verify_backup_mount; fi
+stage=$(mktemp -d .partial-XXXXXXXX)
 cleanup(){ rm -rf -- "$stage"; }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -43,8 +69,9 @@ trap 'exit 143' TERM
 tar --exclude=pgdata/postmaster.pid -C "$root" -czf "$stage/pgdata.tar.gz" pgdata
 tar -C "$root" -dzf "$stage/pgdata.tar.gz"
 (cd "$stage"; sha256sum pgdata.tar.gz > SHA256SUMS; sha256sum -c SHA256SUMS >&2)
-out="$backup_dir/native-$(date -u +%Y%m%dT%H%M%SZ)-${stage##*-}"
+if ((strict)); then verify_backup_mount; fi
+out="native-$(date -u +%Y%m%dT%H%M%SZ)-${stage##*-}"
 mv -T --no-clobber -- "$stage" "$out"
 [[ ! -e "$stage" ]] || fail 'Backup destination already exists.'
 trap - EXIT
-printf '%s\n' "$out"
+printf '%s\n' "$backup_dir/$out"

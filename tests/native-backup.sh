@@ -35,7 +35,7 @@ verify_start_refuses(){
   test ! -e "$path/credentials.env"
   test ! -e "$path/pgdata/global/pg_control"
 }
-unset RENTAL_LEGACY_SNAPSHOT RENTAL_BACKUP_DIR
+unset RENTAL_LEGACY_SNAPSHOT RENTAL_BACKUP_DIR RENTAL_BACKUP_MOUNT RENTAL_BACKUP_SOURCE
 mkdir -p "$work/missing" "$work/partial/pgdata" "$work/unmigrated/pgdata"
 touch "$work/missing/legacy-copy-complete" "$work/partial/deployed-commit"
 printf '18\n' >"$work/partial/pgdata/PG_VERSION"
@@ -98,7 +98,27 @@ test ! -e "$work/not-mounted"
 RENTAL_BACKUP_DIR="$root/pgdata" refuse 'must be outside the native runtime'
 RENTAL_BACKUP_DIR="$work/backup-link/" refuse 'without symlinks'
 RENTAL_BACKUP_DIR="$work/shared-backup" refuse 'have mode 0700'
-backup=$(RENTAL_BACKUP_DIR="$work/backup volume" bash deploy/cloud-backup.sh)
+external="$work/backup volume"
+RENTAL_BACKUP_MOUNT="$external" refuse 'requires RENTAL_BACKUP_DIR'
+RENTAL_BACKUP_DIR="$external" RENTAL_BACKUP_MOUNT="$external" refuse 'requires RENTAL_BACKUP_DIR'
+# This existing private directory is writable but is not a mount point.
+RENTAL_BACKUP_DIR="$external" RENTAL_BACKUP_MOUNT="$external" RENTAL_BACKUP_SOURCE='fixture:/backups' refuse 'Expected backup mount is absent'
+test -z "$(find "$external" -mindepth 1 -print -quit)"
+mkdir "$work/mount-check-bin"
+cat >"$work/mount-check-bin/findmnt" <<'FINDMNT'
+#!/usr/bin/env bash
+set -eu
+[[ $# = 5 && "$1" = -n && "$2" = -o && "$4" = -T && "$5" = "$RENTAL_BACKUP_DIR" ]]
+case "$3" in
+  TARGET) printf '%s\n' "$RENTAL_BACKUP_MOUNT" ;;
+  SOURCE) printf '%s\n' 'fixture:/backups' ;;
+  *) exit 1 ;;
+esac
+FINDMNT
+chmod +x "$work/mount-check-bin/findmnt"
+PATH="$work/mount-check-bin:$PATH" RENTAL_BACKUP_DIR="$external" RENTAL_BACKUP_MOUNT="$external" RENTAL_BACKUP_SOURCE='wrong:/backups' refuse 'Backup mount source does not match'
+test -z "$(find "$external" -mindepth 1 -print -quit)"
+backup=$(PATH="$work/mount-check-bin:$PATH" RENTAL_BACKUP_DIR="$external" RENTAL_BACKUP_MOUNT="$external" RENTAL_BACKUP_SOURCE='fixture:/backups' bash deploy/cloud-backup.sh)
 [[ "$backup" = "$work/backup volume/native-"* ]]
 test "$(find "$root/backups" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1
 test "$(find "$work/backup volume" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1
