@@ -191,6 +191,7 @@
           <label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="myRentFilter" class="flat-input" :disabled="busy" @change="changeMyRent"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label>
           <button v-if="myStatusFilter || myRentFilter || myOrderID" type="button" class="cancel-btn" :disabled="busy" @click="resetMyFilters">{{ t('清空筛选') }}</button>
         </div>
+        <p v-if="myRentFilter" class="form-hint">{{ t('按到期时间从早到晚排列。') }}</p>
         <div class="app-list" :aria-busy="busy">
           <div v-for="app in myApplications" :key="app.id" class="my-app-card">
             <div class="app-head">
@@ -301,6 +302,7 @@
         <div v-if="adminTab === 'applications'" class="apps-tab">
           <h2 class="page-title">{{ t('资源调度与审批中心') }}</h2>
           <div class="tools-row"><label>{{ t('工单状态') }} <select :aria-label="t('工单状态')" v-model="statusFilter" class="flat-input" :disabled="busy" @change="changeStatusFilter"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label><label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="adminRentFilter" class="flat-input" :disabled="busy" @change="changeRentFilter"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label><button v-if="hasAdminOrderFilters" type="button" class="cancel-btn" :disabled="busy" @click="resetAdminOrderFilters">{{ t('清空筛选') }}</button></div>
+          <p v-if="adminRentFilter" class="form-hint">{{ t('按到期时间从早到晚排列。') }}</p>
           <OrderLookup :value="adminOrderID" :busy="busy" @search="id => { adminOrderID = id; loadAdminData() }" />
           <details class="disclosure order-date-tools">
             <summary>{{ t('日期与导出') }}</summary>

@@ -22,6 +22,7 @@ func regressions(t *testing.T, dsn string) {
 	t.Run("customer-notices", func(t *testing.T) { checkNotices(t, s, c, admin) })
 	t.Run("order-hardware-snapshot", func(t *testing.T) { checkOrderHardware(t, s, c, admin) })
 	t.Run("admin-order-csv", func(t *testing.T) { checkOrderExport(t, s, c, admin) })
+	t.Run("expiry-queue-order", func(t *testing.T) { checkExpiryQueue(t, s, requester{NewAPI(s, "", "")}, admin) })
 	t.Run("handover-private-key-guard", func(t *testing.T) {
 		c := requester{NewAPI(s, "", "")}
 		u := addUser(t, c, "regression-handover")

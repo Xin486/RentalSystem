@@ -341,6 +341,7 @@ async function main() {
     await wait('演示节点 N01，另行交接')
     await wait('租期内')
     await p.getByLabel('租期', { exact: true }).selectOption('expired')
+    await wait('按到期时间从早到晚排列。')
     await wait('没有符合筛选的申请')
     await p.getByLabel('租期', { exact: true }).selectOption('')
     await wait('租期内')

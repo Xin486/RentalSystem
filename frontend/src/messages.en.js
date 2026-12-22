@@ -1,5 +1,6 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "按到期时间从早到晚排列。": "Sorted by expiry, earliest first.",
   "查看原工单": "Open original order",
   "复制工单号 #{id}": "Copy order number #{id}",
   "已复制工单号": "Order number copied",

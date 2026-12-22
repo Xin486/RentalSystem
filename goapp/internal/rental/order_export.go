@@ -47,7 +47,7 @@ func (a *api) exportOrders(w http.ResponseWriter, r *http.Request) {
 	args = append(args, orderExportLimit+1)
 	rows := a.s.Read(r.Context()).all(`SELECT a.id,a.server_name,a.status,a.duration_months,a.price_cents,
 a.created_at,a.decided_at,a.completed_at,CASE WHEN a.status='Approved' THEN `+effective+` END AS expires_at
-FROM applications a WHERE `+where+" ORDER BY a.id DESC LIMIT ?", args...)
+FROM applications a WHERE `+where+" ORDER BY "+orderSequence(r)+" LIMIT ?", args...)
 	if len(rows) > orderExportLimit {
 		fail(422, "导出最多 5000 条，请缩小筛选范围")
 	}
