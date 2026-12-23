@@ -525,7 +525,7 @@
         @close="timeline = null" @page="loadTimelinePage" @open-order="viewCustomerOrder" />
       <OrderQuote v-if="quoteOrder" :order="quoteOrder" @close="quoteOrder = null" />
       <CustomerNotices v-if="inboxOpen" :items="noticeItems" :loading="noticeLoading" :error="noticeError" :saving="noticeSaving"
-        @close="inboxOpen = false" @refresh="refreshNotices" @read="markNoticeRead" @order="viewNoticeOrder" />
+        @close="inboxOpen = false" @refresh="refreshNotices" @read="markNoticeRead" @read-all="markVisibleNoticesRead" @order="viewNoticeOrder" />
     </Teleport>
 
     <footer class="app-footer" v-if="globalSettings.copyright">
@@ -954,13 +954,16 @@ const refreshNotices = async () => {
   }
 }
 const openNotices = () => { inboxOpen.value = true; refreshNotices() }
-const markNoticeRead = async n => {
-  if (noticeSaving.value || noticeLoading.value || n.read_at) return
+const markNoticeRead = n => n.read_at ? undefined : readNotices([n], false)
+const markVisibleNoticesRead = () => readNotices(noticeItems.value.filter(n => !n.read_at), true)
+const readNotices = async (items, batch) => {
+  if (currentUser.value?.role !== 'user' || noticeSaving.value || noticeLoading.value || !items.length) return
   const session = noticeSession
   noticeSaving.value = true
   noticeError.value = ''
   try {
-    await api('/me/notices/' + n.source + '/' + n.event_id + '/read', { method: 'POST' })
+    if (batch) await api('/me/notices/read-batch', { method: 'POST', body: { items: items.map(({ source, event_id }) => ({ source, event_id })) } })
+    else await api('/me/notices/' + items[0].source + '/' + items[0].event_id + '/read', { method: 'POST' })
     if (session === noticeSession) await refreshNotices()
   } catch (e) {
     if (session === noticeSession) noticeError.value = e instanceof TypeError ? t('标记失败，请重试。') : e.message

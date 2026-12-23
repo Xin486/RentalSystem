@@ -3,7 +3,7 @@ import { t, language } from './i18n.js'
 import { onMounted, ref } from 'vue'
 
 defineProps({ items: { type: Array, required: true }, loading: Boolean, error: String, saving: Boolean })
-const emit = defineEmits(['close', 'refresh', 'read', 'order'])
+const emit = defineEmits(['close', 'refresh', 'read', 'read-all', 'order'])
 const view = ref(null)
 onMounted(() => view.value.showModal())
 const label = n => n.source === 'renewal'
@@ -24,6 +24,7 @@ const date = v => {
     <p v-if="error" role="alert" class="inbox-error">{{ error }} <button type="button" :disabled="loading || saving" @click="emit('refresh')">{{ t('重试') }}</button></p>
     <p v-if="loading && !items.length" role="status">{{ t('正在读取通知…') }}</p>
     <p v-else-if="!items.length && !error">{{ t('暂时没有新的工单通知。') }}</p>
+    <div v-if="items.length" class="inbox-batch"><span>{{ t('当前未读：{n} 条', { n: items.filter(n => !n.read_at).length }) }}</span><button type="button" :disabled="saving || loading || !items.some(n => !n.read_at)" @click="emit('read-all')">{{ t('本页全部标为已读') }}</button></div>
     <ul v-if="items.length" class="inbox-list">
       <li v-for="n in items" :key="n.source + ':' + n.event_id">
         <div class="inbox-line"><strong>{{ label(n) }}</strong><span v-if="!n.read_at" class="inbox-unread">{{ t('未读') }}</span><time :datetime="n.at">{{ date(n.at) }}</time></div>
@@ -49,6 +50,7 @@ const date = v => {
 .inbox button { font:inherit; font-size:.875rem; font-weight:650; padding:7px 11px; background:white; color:var(--accent-dark); border:1px solid var(--stroke); border-radius:7px; cursor:pointer; }
 .inbox button:disabled { opacity:.55; cursor:not-allowed; }
 .inbox button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.inbox-batch { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:14px; font-size:13px; color:var(--muted); }
 .inbox-list { list-style:none; margin:16px 0 0; padding:0; }
 .inbox-list li { border-top:1px solid var(--stroke); padding:12px 0; }
 .inbox-unread { background:var(--accent-soft); color:var(--accent-dark); border-radius:99px; padding:2px 7px; font-size:12px; font-weight:700; }

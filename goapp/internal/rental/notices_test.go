@@ -81,6 +81,41 @@ func checkNotices(t *testing.T, s *Store, c requester, admin string) {
 			t.Fatal("read should not create events", rt)
 		}
 	}
+
+	// Exact keys, not a time range: a newly arrived renewal stays unread.
+	batch := noticePath + "/read-batch"
+	orderKey := Bag{"source": "order", "event_id": items[0]["event_id"]}
+	renewalKey := Bag{"source": "renewal", "event_id": renewal["id"]}
+	otherKey := Bag{"source": "order", "event_id": others[0]["event_id"]}
+	request := func(keys ...Bag) Bag { return Bag{"items": keys} }
+	check(t, c.call("POST", batch, "", request(orderKey)), 401)
+	check(t, c.call("POST", batch, admin, request(orderKey)), 403)
+	check(t, c.call("POST", batch, customer, request()), 422)
+	check(t, c.call("POST", batch, customer, request(Bag{"source": "unknown", "event_id": 1})), 422)
+	check(t, c.call("POST", batch, customer, request(Bag{"source": "order", "event_id": 0})), 422)
+	check(t, c.call("POST", batch, customer, request(make([]Bag, 51)...)), 422)
+	check(t, c.call("POST", batch, customer, request(orderKey)), 204)
+	if _, cnt := read(customer); cnt != 1 {
+		t.Fatal("new decision was marked accidentally")
+	}
+	check(t, c.call("POST", batch, customer, request(renewalKey, otherKey)), 404)
+	check(t, c.call("POST", batch, customer, request(renewalKey, Bag{"source": "renewal", "event_id": int64(1 << 40)})), 404)
+	if _, cnt := read(customer); cnt != 1 {
+		t.Fatal("failed batch partially committed")
+	}
+	if _, cnt := read(another); cnt != 1 {
+		t.Fatal("other customer changed")
+	}
+	check(t, c.call("POST", batch, customer, request(orderKey, renewalKey, renewalKey)), 204)
+	done, cnt := read(customer)
+	if cnt != 0 {
+		t.Fatal(done)
+	}
+	check(t, c.call("POST", batch, customer, request(renewalKey)), 204)
+	again, cnt := read(customer)
+	if cnt != 0 || again[0]["read_at"] != done[0]["read_at"] {
+		t.Fatal("ack replay changed timestamp")
+	}
 	old := now(time.Now().Add(-31 * 24 * time.Hour))
 	s.Write(context.Background(), func(q sessionDB) {
 		q.exec("UPDATE audit_events SET created_at=? WHERE application_id=?", old, two)

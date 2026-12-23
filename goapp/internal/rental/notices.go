@@ -2,6 +2,7 @@ package rental
 
 import (
 	"net/http"
+	"sort"
 	"time"
 )
 
@@ -59,4 +60,47 @@ ORDER BY e.at DESC,e.source DESC,e.event_id DESC LIMIT ?`, u.ID, cut, cut, u.ID,
 		})
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// Acknowledge exactly the notifications visible when the customer clicked.
+	// A new decision arriving between GET and POST must stay unread.
+	m.HandleFunc("POST /api/me/notices/read-batch", func(w http.ResponseWriter, r *http.Request) {
+		u := a.user(r)
+		if u.Role != "user" {
+			fail(403, "站内通知仅供客户查看")
+		}
+		type noticeKey struct {
+			Source  string `json:"source"`
+			EventID int64  `json:"event_id"`
+		}
+		req := body[struct {
+			Items []noticeKey `json:"items"`
+		}](w, r)
+		if len(req.Items) < 1 || len(req.Items) > noticeLimit {
+			fail(422, "请检查输入格式或数值范围")
+		}
+		for _, k := range req.Items {
+			choice(k.Source, "order", "renewal")
+			if k.EventID < 1 {
+				fail(422, "请检查输入格式或数值范围")
+			}
+		}
+		// Consistent write order prevents lock inversions across concurrent batches.
+		sort.Slice(req.Items, func(i, j int) bool {
+			if req.Items[i].Source == req.Items[j].Source {
+				return req.Items[i].EventID < req.Items[j].EventID
+			}
+			return req.Items[i].Source < req.Items[j].Source
+		})
+		t := a.clock()
+		cut := now(t.Add(-noticeDays * 24 * time.Hour))
+		a.s.Write(r.Context(), func(q sessionDB) {
+			for _, k := range req.Items {
+				if q.one(customerNoticeEvents+" SELECT event_id FROM notice_events WHERE source=? AND event_id=?", u.ID, cut, cut, k.Source, k.EventID) == nil {
+					fail(404, "通知不存在")
+				}
+				q.exec("INSERT INTO notice_reads(user_id,source,event_id,read_at) VALUES(?,?,?,?) ON CONFLICT(user_id,source,event_id) DO NOTHING", u.ID, k.Source, k.EventID, now(t))
+			}
+		})
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 }

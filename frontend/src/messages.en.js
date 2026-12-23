@@ -328,6 +328,8 @@ export default {
   "工单 #": "Order #",
   "算力节点": "Compute node",
   "标为已读": "Mark as read",
+  "当前未读：{n} 条": "{n} unread on this page",
+  "本页全部标为已读": "Mark displayed notices as read",
   "已读": "Read",
   "续租已批准": "Renewal approved",
   "续租已拒绝": "Renewal rejected",
