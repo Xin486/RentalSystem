@@ -324,3 +324,5 @@ details .form-section { border: 0; }
 .compare-controls input { accent-color:var(--accent); }
 .compare-table th:first-child { z-index:1; }
 .compare-table .compare-different td { background:var(--accent-soft); }
+
+.inventory-region { color:var(--muted); font-size:.82rem; font-weight:400; }

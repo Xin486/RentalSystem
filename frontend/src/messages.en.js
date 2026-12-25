@@ -380,6 +380,8 @@ export default {
   "导出最多 5000 条，请缩小筛选范围": "The 5,000-order limit was exceeded. Narrow your filters.",
   "{n} 个月": "{n} months",
   "第 {n} 页": "Page {n}",
+  "{n} 项结果 · 可交付 {units} 台": "Models: {n} · Rentable nodes: {units}",
+  "导出当前库存 CSV": "Export displayed inventory CSV",
   "{n} 项结果": "{n} results",
   "可交付 {n} 台": "In stock: {n}",
   "站内通知，{n} 条未读": "Notifications, {n} unread",

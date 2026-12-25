@@ -380,14 +380,15 @@
             <label>{{ t('搜索机型或配置') }} <input class="flat-input" v-model="inventorySearch" type="search" :placeholder="t('如 A100、南京、EPYC')"></label>
             <label>{{ t('展示与库存') }} <select class="flat-input" v-model="inventoryState" :aria-label="t('展示与库存')"><option value="">{{ t('全部机型') }}</option><option value="available">{{ t('上架 · 有库存') }}</option><option value="waiting">{{ t('上架 · 仅候补') }}</option><option value="hidden">{{ t('已下架') }}</option></select></label>
             <button v-if="inventorySearch || inventoryState" type="button" class="cancel-btn" @click="resetInventoryFilters">{{ t('清空筛选') }}</button>
-            <p role="status">{{ t('{n} 项结果', { n: visibleInventory.length }) }}</p>
+            <p role="status">{{ t('{n} 项结果 · 可交付 {units} 台', { n: visibleInventoryTotals.models, units: visibleInventoryTotals.deliverable }) }}</p>
+            <button type="button" class="cancel-btn" :disabled="busy || !visibleInventory.length" @click="downloadInventory">{{ t('导出当前库存 CSV') }}</button>
           </div>
           <div v-if="visibleInventory.length" class="table-container">
             <table class="data-table" role="table">
               <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{{ t('商品名称') }}</th><th role="columnheader" scope="col">{{ t('核心配置 (CPU/GPU)') }}</th><th role="columnheader" scope="col">{{ t('价格') }}</th><th role="columnheader" scope="col">{{ t('操作') }}</th></tr></thead>
               <tbody role="rowgroup">
                 <tr role="row" v-for="server in visibleInventory" :key="server.id">
-                  <td role="cell" :data-label="t('商品名称')" class="bold-text">{{ server.name }}</td>
+                  <td role="cell" :data-label="t('商品名称')"><strong>{{ server.name }}</strong><br><small class="inventory-region">{{ server.region || t('待确认') }}</small></td>
                   <td role="cell" :data-label="t('核心配置 (CPU/GPU)')"><div class="inventory-cpu">{{ server.cpu }}</div><div class="inventory-gpu" v-if="server.gpu">{{ server.gpu }}</div></td>
                   <td role="cell" :data-label="t('价格')" class="inventory-price">¥ {{ server.price_monthly }}{{ t('/月') }}<br><span v-if="server.active">{{ t('可交付') }} {{ server.available }} / {{ server.stock }} {{ t('台') }}</span><span v-else class="status-badge">{{ t('已下架') }}</span></td>
                   <td role="cell" :data-label="t('操作')"><button class="btn-edit" @click="openServerModal(server)">{{ t('编辑') }}</button><button class="btn-edit" @click="toggleServer(server)">{{ server.active ? t('下架') : t('上架') }}</button></td>
@@ -545,7 +546,7 @@ import OrderLookup from './OrderLookup.vue'
 import OrderNumber from './OrderNumber.vue'
 import OrderDecision from './OrderDecision.vue'
 import { loadOrderPage } from './orderPages.mjs'
-import { filterInventory } from './inventoryFilters.mjs'
+import { filterInventory, inventoryTotals, inventoryCSV } from './inventoryFilters.mjs'
 import { catalogResults, emptyCatalogFilters } from './catalog.js'
 
 const vFocus = { mounted: element => element.focus({ preventScroll: true }) }
@@ -557,6 +558,7 @@ const servers = ref([])
 const inventorySearch = ref('')
 const inventoryState = ref('')
 const visibleInventory = computed(() => filterInventory(servers.value, inventorySearch.value, inventoryState.value))
+const visibleInventoryTotals = computed(() => inventoryTotals(visibleInventory.value))
 const resetInventoryFilters = () => { inventorySearch.value = ''; inventoryState.value = '' }
 const myApplications = ref([])
 const customerRecordsHeading = ref(null)
@@ -1068,6 +1070,15 @@ const changeRenewal = (id, data) => run(async () => {
   await fetchRenewalQueue(renewalPage.value)
   notice.value = data.status === 'Approved' ? t('续租已批准，原租期已更新。') : t('续租已拒绝，原租期不变。')
 })
+const downloadInventory = () => {
+  if (currentUser.value?.role !== 'admin' || busy.value || !visibleInventory.value.length) return
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(new Blob([inventoryCSV(visibleInventory.value)], {type:'text/csv;charset=utf-8'}))
+  link.href = url
+  link.download = 'rental-inventory.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 const downloadCsv = async (path, filename) => {
   const token = sessionStorage.getItem('rental.session')
   const response = await fetch('/api' + path, { headers: { Authorization: 'Bearer ' + token } })
