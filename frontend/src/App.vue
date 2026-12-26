@@ -277,24 +277,28 @@
         <div v-if="adminTab === 'dashboard'" class="dashboard-tab">
           <header class="page-heading">
             <div><p class="market-eyebrow">OPERATIONS / OVERVIEW</p><h2 class="page-title">{{ t('平台运营概览') }}</h2></div>
-            <button class="cancel-btn" @click="downloadSummary" :disabled="busy">{{ t('下载运营汇总 CSV') }}</button>
+            <div class="dashboard-actions"><button type="button" class="cancel-btn" @click="refreshAdminStats" :disabled="busy">{{ t('刷新运营看板') }}</button><button class="cancel-btn" @click="downloadSummary" :disabled="busy">{{ t('下载运营汇总 CSV') }}</button></div>
           </header>
-          <div class="stats-grid">
+          <div class="report-health" :data-source="reportSource" role="status" aria-live="polite">
+            <span class="report-health-dot" aria-hidden="true"></span>
+            <div><strong>{{ t(reportStatus[reportSource].title) }}</strong><p>{{ t(reportStatus[reportSource].detail) }}</p></div>
+          </div>
+          <div class="stats-grid" :aria-busy="reportSource === 'loading'">
             <div class="stat-card total">
-              <div class="stat-title">{{ t('总计工单') }}</div><div class="stat-value">{{ stats.total }}</div>
+              <div class="stat-title">{{ t('总计工单') }}</div><div class="stat-value">{{ stats.total ?? '—' }}</div>
             </div>
             <div class="stat-card pending">
-              <div class="stat-title">{{ t('待审批') }}</div><div class="stat-value">{{ stats.pending }}</div>
+              <div class="stat-title">{{ t('待审批') }}</div><div class="stat-value">{{ stats.pending ?? '—' }}</div>
             </div>
             <div class="stat-card approved">
-              <div class="stat-title">{{ t('已交付节点') }}</div><div class="stat-value">{{ stats.approved }}</div>
+              <div class="stat-title">{{ t('已交付节点') }}</div><div class="stat-value">{{ stats.approved ?? '—' }}</div>
             </div>
           </div>
           <div class="tools-row">
             <button type="button" class="cancel-btn" :disabled="busy" @click="openPendingOrders">{{ t('查看待审批工单') }}</button>
-            <button class="cancel-btn" :disabled="busy" @click="openRentQueue('due_soon')">{{ t('30 天内到期：') }}{{ stats.due_soon ?? 0 }}</button>
-            <button class="cancel-btn" :disabled="busy" @click="openRentQueue('expired')">{{ t('已到期未结单：') }}{{ stats.expired ?? 0 }}</button>
-            <button class="cancel-btn" @click="switchAdminTab('renewals')">{{ t('待审续租：') }}{{ stats.pending_renewals ?? 0 }}</button>
+            <button class="cancel-btn" :disabled="busy" @click="openRentQueue('due_soon')">{{ t('30 天内到期：') }}{{ stats.due_soon ?? '—' }}</button>
+            <button class="cancel-btn" :disabled="busy" @click="openRentQueue('expired')">{{ t('已到期未结单：') }}{{ stats.expired ?? '—' }}</button>
+            <button class="cancel-btn" @click="switchAdminTab('renewals')">{{ t('待审续租：') }}{{ stats.pending_renewals ?? '—' }}</button>
           </div>
           <p class="form-hint">{{ t('到期仅提示，不会自动回收资源或释放库存。') }}</p>
         </div>
@@ -567,7 +571,17 @@ const selectedServer = ref(null)
 const blankApply = () => ({ customer_name: '', contact: '', usage_desc: '', duration_months: 1 })
 const form = ref(blankApply())
 const adminTab = ref('dashboard')
-const stats = ref({ total: 0, pending: 0, approved: 0 })
+const stats = ref({})
+const reportSource = ref('loading')
+const reportStatus = {
+  loading: { title:'正在读取运营数据', detail:'正在查询当前统计，请稍候。' },
+  reports: { title:'独立报表服务正常', detail:'看板统计来自独立只读报表服务。' },
+  fallback: { title:'报表服务暂不可用', detail:'看板已从核心数据库读取实时统计；CSV 导出暂可能不可用，可刷新或稍后重试。' },
+  unconfigured: { title:'报表服务未配置', detail:'看板使用核心数据库的实时统计；配置独立报表服务后即可导出运营汇总。' },
+  demo: { title:'本地演示统计', detail:'当前为虚构演示数据，与实际报表服务及业务数据库隔离。' },
+  unknown: { title:'统计来源未确认', detail:'已取得统计，但当前服务未提供来源标记。' },
+  unavailable: { title:'暂无法读取运营数据', detail:'无法确认当前统计，数字不显示为零。请刷新重试；工单操作仍可独立使用。' }
+}
 const allApplications = ref([])
 const approvalDrafts = ref({})
 const handoverOrder = ref(null)
@@ -713,6 +727,7 @@ const clearSession = () => {
   chosen.value = []; detail.value = null; showComparison.value = false; resetCatalog()
   myApplications.value = []
   allApplications.value = []
+  stats.value = {}; reportSource.value = 'loading'
   approvalDrafts.value = {}
   handoverOrder.value = null
   orderDecision.value = null
@@ -735,7 +750,7 @@ const clearSession = () => {
   pwdForm.value = { old_password: '', new_password: '', confirm_password: '' }
 }
 
-const api = async (path, { method = 'GET', body } = {}) => {
+const api = async (path, { method = 'GET', body, withHeaders = false } = {}) => {
   const token = sessionStorage.getItem('rental.session')
   const headers = {}
   if (token) headers.Authorization = 'Bearer ' + token
@@ -748,7 +763,7 @@ const api = async (path, { method = 'GET', body } = {}) => {
     const detail = serviceMessage(data.detail, response.status === 422 ? '请检查输入格式、长度和数值范围。' : '请求未成功，请稍后重试。')
     throw Object.assign(new Error(detail), { status: response.status })
   }
-  return data
+  return withHeaders ? { data, headers: response.headers } : data
 }
 
 const run = async (work) => {
@@ -802,12 +817,31 @@ const adminOrderQuery = () => {
   if (adminRentFilter.value) query.set('rental_window', adminRentFilter.value)
   return query
 }
+const fetchAdminStats = async () => {
+  const token = sessionStorage.getItem('rental.session')
+  const sameAdmin = () => currentUser.value?.role === 'admin' && token === sessionStorage.getItem('rental.session')
+  reportSource.value = 'loading'; stats.value = {}
+  try {
+    const { data, headers } = await api('/admin/stats', { withHeaders: true })
+    if (!sameAdmin()) return
+    const keys = ['total','pending','approved','due_soon','expired','pending_renewals']
+    if (!data || !keys.every(key => Number.isSafeInteger(data[key]) && data[key] >= 0)) throw new Error('invalid statistics')
+    stats.value = data
+    const source = headers.get('X-Rental-Report-Source')
+    reportSource.value = ['reports','fallback','unconfigured','demo'].includes(source) ? source : 'unknown'
+  } catch (e) {
+    if (!sameAdmin()) return
+    stats.value = {}; reportSource.value = 'unavailable'
+  }
+}
+const refreshAdminStats = () => run(fetchAdminStats)
 const fetchAdminData = async (page = 0) => {
-  const [summary, result] = await Promise.all([
-    api('/admin/stats'),
+  const token = sessionStorage.getItem('rental.session')
+  const [, result] = await Promise.all([
+    fetchAdminStats(),
     loadOrderPage(q => api('/admin/applications?' + q), adminOrderQuery(), page, pageSize),
   ])
-  stats.value = summary
+  if (currentUser.value?.role !== 'admin' || token !== sessionStorage.getItem('rental.session')) return
   allApplications.value = result.rows
   adminHasMore.value = result.hasMore
   adminPage.value = result.page

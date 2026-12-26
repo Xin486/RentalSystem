@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -195,14 +196,51 @@ func regressions(t *testing.T, dsn string) {
 		if response.StatusCode != 403 {
 			t.Fatal(response.StatusCode)
 		}
-		failed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "offline", 503) }))
-		defer failed.Close()
-		a := requester{NewAPI(s, failed.URL, secret)}
-		v := check(t, a.call("GET", "/api/admin/stats", admin, nil), 200)
-		if v["total"] == nil {
-			t.Fatal("fallback dashboard unavailable")
+		var down atomic.Bool
+		down.Store(true)
+		realReports := NewReports(s, secret)
+		toggle := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if down.Load() {
+				http.Error(w, "offline", 503)
+				return
+			}
+			realReports.ServeHTTP(w, r)
+		}))
+		defer toggle.Close()
+		a := requester{NewAPI(s, toggle.URL, secret)}
+		res := a.call("GET", "/api/admin/stats", admin, nil)
+		v := check(t, res, 200)
+		if v["total"] == nil || res.Header().Get("X-Rental-Report-Source") != "fallback" {
+			t.Fatal("fallback dashboard unavailable or incorrectly identified")
 		}
 		check(t, a.call("GET", "/api/admin/reports/summary.csv", admin, nil), 503)
+		// With no configured service, the same numeric API remains available.
+		res = c.call("GET", "/api/admin/stats", admin, nil)
+		check(t, res, 200)
+		if res.Header().Get("X-Rental-Report-Source") != "unconfigured" {
+			t.Fatal("missing unconfigured source")
+		}
+		// Reconnect the exact same API instance to its read-only service.
+		down.Store(false)
+		res = a.call("GET", "/api/admin/stats", admin, nil)
+		got := check(t, res, 200)
+		if res.Header().Get("X-Rental-Report-Source") != "reports" || got["total"] != v["total"] {
+			t.Fatal("recovered report mismatch", got)
+		}
+		check(t, a.call("GET", "/api/admin/reports/summary.csv", admin, nil), 200)
+		user := addUser(t, a, "report-isolation")
+		for _, token := range []string{"", user} {
+			code := 401
+			if token != "" {
+				code = 403
+			}
+			res = a.call("GET", "/api/admin/stats", token, nil)
+			check(t, res, code)
+			if res.Header().Get("X-Rental-Report-Source") != "" {
+				t.Fatal("anonymous/customer source disclosure")
+			}
+			check(t, a.call("GET", "/api/admin/reports/summary.csv", token, nil), code)
+		}
 	})
 	t.Run("application-clock-filters", func(t *testing.T) {
 		// seed isolated orders through the normal API; backdate in this disposable database only.

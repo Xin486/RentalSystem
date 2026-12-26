@@ -1,5 +1,19 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "本地演示统计": "Local demo statistics",
+  "当前为虚构演示数据，与实际报表服务及业务数据库隔离。": "These figures are fictional demo data, isolated from actual reporting and the business database.",
+  "刷新运营看板": "Refresh dashboard",
+  "正在读取运营数据": "Loading operations data",
+  "正在查询当前统计，请稍候。": "Retrieving current statistics.",
+  "独立报表服务正常": "Reporting service available",
+  "看板统计来自独立只读报表服务。": "Dashboard figures come from the independent read-only reporting service.",
+  "看板已从核心数据库读取实时统计；CSV 导出暂可能不可用，可刷新或稍后重试。": "The dashboard uses live core database figures. CSV export may be unavailable; refresh or retry later.",
+  "看板使用核心数据库的实时统计；配置独立报表服务后即可导出运营汇总。": "Dashboard figures come from the core database. Configure reporting to enable the summary export.",
+  "统计来源未确认": "Statistics source unconfirmed",
+  "已取得统计，但当前服务未提供来源标记。": "Figures are available, but this service did not identify their source.",
+  "暂无法读取运营数据": "Operations data unavailable",
+  "无法确认当前统计，数字不显示为零。请刷新重试；工单操作仍可独立使用。": "Current figures cannot be verified and are not shown as zero. Refresh to retry; order management is separate.",
+
   "按到期时间从早到晚排列。": "Sorted by expiry, earliest first.",
   "查看原工单": "Open original order",
   "复制工单号 #{id}": "Copy order number #{id}",

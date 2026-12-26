@@ -71,11 +71,19 @@ func (a *api) reportRoutes(m *http.ServeMux) {
 		a.admin(r)
 		if a.reportURL != "" {
 			if report, e := a.getReport(r.Context()); e == nil {
+				w.Header().Set("X-Rental-Report-Source", "reports")
 				ok(w, report)
 				return
 			}
 		}
-		ok(w, adminStats(a.s.Read(r.Context()), a.clock())) // independent-service failure must not break console login
+		// Preserve the numeric JSON contract; explicitly identify fresh core-DB fallback.
+		stats := adminStats(a.s.Read(r.Context()), a.clock())
+		source := "fallback"
+		if a.reportURL == "" {
+			source = "unconfigured"
+		}
+		w.Header().Set("X-Rental-Report-Source", source)
+		ok(w, stats)
 	})
 	m.HandleFunc("GET /api/admin/reports/summary.csv", func(w http.ResponseWriter, r *http.Request) {
 		a.admin(r)

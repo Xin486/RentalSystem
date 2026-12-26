@@ -326,3 +326,13 @@ details .form-section { border: 0; }
 .compare-table .compare-different td { background:var(--accent-soft); }
 
 .inventory-region { color:var(--muted); font-size:.82rem; font-weight:400; }
+
+.dashboard-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.report-health{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);padding:12px 15px;border-radius:10px;margin:0 0 14px;background:var(--surface,#fff);color:var(--ink,#22342d)}
+.report-health p{font-size:.875rem;line-height:1.45;margin:4px 0 0}
+.report-health strong{font-size:.95rem}
+.report-health-dot{width:10px;height:10px;margin-top:6px;flex:0 0 10px;border-radius:50%;background:#888}
+.report-health[data-source=reports]{border-color:#b7d3bf;background:#eef6f0}.report-health[data-source=reports] .report-health-dot{background:#38734e}
+.report-health[data-source=fallback],.report-health[data-source=unconfigured],.report-health[data-source=unknown]{background:#fff5e6;border-color:#dfc39b}.report-health[data-source=fallback] .report-health-dot,.report-health[data-source=unconfigured] .report-health-dot,.report-health[data-source=unknown] .report-health-dot{background:#a96c24}
+.report-health[data-source=unavailable]{background:#fdf0ee;border-color:#deb3ad}.report-health[data-source=unavailable] .report-health-dot{background:#a94035}
+@media(max-width:680px){.dashboard-actions{width:100%}.dashboard-actions button{flex:1;min-width:0}.report-health{padding:10px 12px}}
