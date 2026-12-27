@@ -197,11 +197,18 @@ func regressions(t *testing.T, dsn string) {
 			t.Fatal(response.StatusCode)
 		}
 		var down atomic.Bool
+		var payload atomic.Value
+		payload.Store("")
 		down.Store(true)
 		realReports := NewReports(s, secret)
 		toggle := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if down.Load() {
 				http.Error(w, "offline", 503)
+				return
+			}
+			if body := payload.Load().(string); body != "" {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, body)
 				return
 			}
 			realReports.ServeHTTP(w, r)
@@ -220,8 +227,58 @@ func regressions(t *testing.T, dsn string) {
 		if res.Header().Get("X-Rental-Report-Source") != "unconfigured" {
 			t.Fatal("missing unconfigured source")
 		}
-		// Reconnect the exact same API instance to its read-only service.
+		// HTTP 200 alone does not mean the upstream report is valid.
 		down.Store(false)
+		const zeros = `{"total":0,"pending":0,"approved":0,"rejected":0,"cancelled":0,"completed":0,"due_soon":0,"expired":0,"pending_renewals":0}`
+		for _, tc := range []struct{ name, body string }{
+			{"null", strings.Replace(zeros, `"total":0`, `"total":null`, 1)},
+			{"negative", strings.Replace(zeros, `"total":0`, `"total":-1`, 1)},
+			{"missing", strings.Replace(zeros, `"total":0,`, "", 1)},
+			{"string", strings.Replace(zeros, `"total":0`, `"total":"0"`, 1)},
+			{"fraction", strings.Replace(zeros, `"total":0`, `"total":1.5`, 1)},
+			{"overflow", strings.Replace(zeros, `"total":0`, `"total":9223372036854775808`, 1)},
+			{"trailing-json", zeros + "{}"},
+			{"oversized", zeros + strings.Repeat(" ", 8192)},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				payload.Store(tc.body)
+				res := a.call("GET", "/api/admin/stats", admin, nil)
+				got := check(t, res, 200)
+				if res.Header().Get("X-Rental-Report-Source") != "fallback" {
+					t.Fatal("invalid upstream response treated as healthy:", res.Body.String())
+				}
+				for _, key := range reportKeys {
+					if got[key] != v[key] {
+						t.Fatalf("fallback %s = %v, want %v", key, got[key], v[key])
+					}
+				}
+				csv := a.call("GET", "/api/admin/reports/summary.csv", admin, nil)
+				check(t, csv, 503)
+				if csv.Header().Get("Content-Disposition") != "" {
+					t.Fatal("invalid report returned a downloadable CSV")
+				}
+			})
+		}
+		payload.Store(zeros)
+		res = a.call("GET", "/api/admin/stats", admin, nil)
+		zeroStats := check(t, res, 200)
+		if res.Header().Get("X-Rental-Report-Source") != "reports" {
+			t.Fatal("valid all-zero report rejected")
+		}
+		for _, key := range reportKeys {
+			if zeroStats[key] != float64(0) {
+				t.Fatalf("expected numeric zero for %s: %v", key, zeroStats[key])
+			}
+		}
+		zeroCSV := a.call("GET", "/api/admin/reports/summary.csv", admin, nil)
+		check(t, zeroCSV, 200)
+		for _, key := range reportKeys {
+			if !strings.Contains(zeroCSV.Body.String(), key+",0\n") {
+				t.Fatalf("valid zero not exported: %s", key)
+			}
+		}
+		// Reconnect the exact same API instance to its read-only service.
+		payload.Store("")
 		res = a.call("GET", "/api/admin/stats", admin, nil)
 		got := check(t, res, 200)
 		if res.Header().Get("X-Rental-Report-Source") != "reports" || got["total"] != v["total"] {

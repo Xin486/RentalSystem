@@ -55,9 +55,28 @@ func (a *api) getReport(ctx context.Context) (map[string]int64, error) {
 	if rr.StatusCode != 200 {
 		return nil, http.ErrNotSupported
 	}
-	out := map[string]int64{}
-	if e = json.NewDecoder(io.LimitReader(rr.Body, 8192)).Decode(&out); e != nil {
+	// Read one complete, bounded JSON document. A decoder on a truncated
+	// stream could otherwise accept a valid prefix and ignore trailing data.
+	const maxReportBytes = 8192
+	body, e := io.ReadAll(io.LimitReader(rr.Body, maxReportBytes+1))
+	if e != nil {
 		return nil, e
+	}
+	if len(body) > maxReportBytes {
+		return nil, http.ErrNotSupported
+	}
+	// A JSON null decoded directly into an int64 map becomes zero.
+	// Distinguish an actual zero count from missing or invalid upstream data.
+	var decoded map[string]*int64
+	if e = json.Unmarshal(body, &decoded); e != nil {
+		return nil, e
+	}
+	out := make(map[string]int64, len(decoded))
+	for k, count := range decoded {
+		if count == nil || *count < 0 {
+			return nil, http.ErrNotSupported
+		}
+		out[k] = *count
 	}
 	for _, k := range reportKeys {
 		if _, ok := out[k]; !ok {
