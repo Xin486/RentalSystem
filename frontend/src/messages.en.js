@@ -14,6 +14,13 @@ export default {
   "暂无法读取运营数据": "Operations data unavailable",
   "无法确认当前统计，数字不显示为零。请刷新重试；工单操作仍可独立使用。": "Current figures cannot be verified and are not shown as zero. Refresh to retry; order management is separate.",
 
+  "最早申请优先；等待时长以本次读取为准。": "Oldest applications first. Waiting time is measured at the last refresh.",
+  "申请时间（北京时间）": "Applied (Beijing time)",
+  "已等待：": "Waiting: ",
+  "不足 1 分钟": "Under 1 min",
+  "{n} 分钟": "{n} min",
+  "{h} 小时 {m} 分钟": "{h} h {m} min",
+  "{d} 天 {h} 小时": "{d} d {h} h",
   "按到期时间从早到晚排列。": "Sorted by expiry, earliest first.",
   "查看原工单": "Open original order",
   "复制工单号 #{id}": "Copy order number #{id}",

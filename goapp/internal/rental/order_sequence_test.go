@@ -83,3 +83,122 @@ func checkExpiryQueue(t *testing.T, s *Store, c requester, admin string) {
 		t.Fatal("unknown expiry treated as known", row)
 	}
 }
+
+func checkPendingQueue(t *testing.T, s *Store, c requester, admin string) {
+	t.Helper()
+	owner := addUser(t, c, "pending-fifo-owner")
+	other := addUser(t, c, "pending-fifo-other")
+	node := makeServer(t, c, admin)
+	var ids []int64
+	var secondAdmin string
+	s.Write(context.Background(), func(q sessionDB) {
+		ownerID := q.one("SELECT id FROM users WHERE username=?", "pending-fifo-owner")["id"]
+		otherID := q.one("SELECT id FROM users WHERE username=?", "pending-fifo-other")["id"]
+		q.exec("INSERT INTO users(username,password,role) SELECT ?,password,'admin' FROM users WHERE username='admin'", "pending-fifo-admin")
+		for i := 0; i < 30; i++ {
+			uid := ownerID
+			if i%2 == 1 {
+				uid = otherID
+			}
+			// Reverse timestamp groups, with two IDs sharing each timestamp.
+			stamp := fmt.Sprintf("2003-01-02T02:%02d:00+00:00", (29-i)/2)
+			id := integer(q.one(`INSERT INTO applications(server_id,user_id,server_name,price_cents,customer_name,contact,usage_desc,duration_months,created_at,status)
+VALUES(?,?,?,?,?,?,?,?,?,'Pending') RETURNING id`, node, uid, "FIFO fixture", 1000, "Fixture", "fixture@example.test", "Fixture", 1, stamp)["id"])
+			ids = append(ids, id)
+		}
+	})
+	secondAdmin = login(t, c, "pending-fifo-admin")
+	pending := "/api/admin/applications?status=Pending&created_from=2003-01-02&created_to=2003-01-02"
+	mine := strings.Replace(pending, "/admin/", "/me/", 1)
+	before := time.Now()
+	var want []int64
+	for i := 28; i >= 0; i -= 2 {
+		want = append(want, ids[i], ids[i+1])
+	}
+	readIDs := func(path, token string, adminView bool) []int64 {
+		t.Helper()
+		var got []int64
+		for _, row := range array(t, c.call("GET", path, token, nil)) {
+			got = append(got, int64(row["id"].(float64)))
+			wait, present := row["waiting_seconds"]
+			if adminView {
+				created, err := time.Parse(time.RFC3339, row["created_at"].(string))
+				if err != nil || !present || wait.(float64) < before.Sub(created).Seconds()-1 || wait.(float64) > time.Since(created).Seconds()+1 {
+					t.Fatal("invalid server-clock waiting time", row)
+				}
+			} else if present {
+				t.Fatal("admin waiting metric leaked into customer response")
+			}
+		}
+		return got
+	}
+	assertOrder := func(got, want []int64) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %v want %v", got, want)
+		}
+	}
+	assertOrder(readIDs(pending+"&limit=25", admin, true), want[:25])
+	assertOrder(readIDs(pending+"&limit=25&offset=25", secondAdmin, true), want[25:])
+	assertOrder(readIDs(pending+"&limit=100", secondAdmin, true), want)
+	assertOrder(readIDs(fmt.Sprintf("%s&order_id=%d", pending, ids[3]), admin, true), []int64{ids[3]})
+	var ownWant, otherWant []int64
+	for i := 29; i >= 0; i-- {
+		if i%2 == 0 {
+			ownWant = append(ownWant, ids[i])
+		} else {
+			otherWant = append(otherWant, ids[i])
+		}
+	}
+	assertOrder(readIDs(mine, owner, false), ownWant)
+	assertOrder(readIDs(mine, other, false), otherWant)
+	check(t, c.call("GET", pending, owner, nil), 403)
+	check(t, c.call("GET", pending, "", nil), 401)
+	export := strings.Replace(pending, "applications?", "applications/export.csv?", 1)
+	check(t, c.call("GET", export, owner, nil), 403)
+	res := c.call("GET", export+"&limit=1&offset=25", secondAdmin, nil)
+	if res.Code != 200 {
+		t.Fatal(res.Code, res.Body.String())
+	}
+	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(res.Body.String(), "\ufeff"))).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []int64
+	for _, row := range rows[1:] {
+		id, err := strconv.ParseInt(row[0], 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, id)
+	}
+	assertOrder(got, want)
+	// No view or export may change order state, inventory, or audit history.
+	q := s.Read(context.Background())
+	for _, id := range ids {
+		if q.one("SELECT status FROM applications WHERE id=?", id)["status"] != "Pending" || integer(q.one("SELECT COUNT(*) AS n FROM audit_events WHERE application_id=?", id)["n"]) != 0 {
+			t.Fatal("read changed order", id)
+		}
+	}
+	if stockUsed(q, int64(node)) != 0 {
+		t.Fatal("read reserved inventory")
+	}
+}
+
+func TestPendingWaitSeconds(t *testing.T) {
+	ref := time.Date(2026, 12, 28, 6, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		value string
+		want  any
+	}{
+		{now(ref), int64(0)},
+		{now(ref.Add(-59 * time.Second)), int64(59)},
+		{now(ref.Add(-25 * time.Hour)), int64(90000)},
+		{"2026-12-28T13:59:00+08:00", int64(60)},
+		{"", nil}, {"invalid", nil}, {now(ref.Add(time.Second)), nil},
+	} {
+		if got := pendingWaitSeconds(tc.value, ref); got != tc.want {
+			t.Fatalf("%q got %v want %v", tc.value, got, tc.want)
+		}
+	}
+}

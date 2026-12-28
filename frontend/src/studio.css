@@ -336,3 +336,9 @@ details .form-section { border: 0; }
 .report-health[data-source=fallback],.report-health[data-source=unconfigured],.report-health[data-source=unknown]{background:#fff5e6;border-color:#dfc39b}.report-health[data-source=fallback] .report-health-dot,.report-health[data-source=unconfigured] .report-health-dot,.report-health[data-source=unknown] .report-health-dot{background:#a96c24}
 .report-health[data-source=unavailable]{background:#fdf0ee;border-color:#deb3ad}.report-health[data-source=unavailable] .report-health-dot{background:#a94035}
 @media(max-width:680px){.dashboard-actions{width:100%}.dashboard-actions button{flex:1;min-width:0}.report-health{padding:10px 12px}}
+
+/* Compact submission/waiting context stays in the status cell on all widths. */
+.order-timing { display: grid; gap: 3px; margin-top: 7px; min-width: 0; font-size: .84rem; line-height: 1.45; color: var(--muted); }
+.order-timing small { font-size: .78rem; }
+.order-timing time { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.waiting-time { color: var(--ink); font-size: .85rem; font-weight: 650; font-variant-numeric: tabular-nums; }

@@ -307,6 +307,7 @@
           <h2 class="page-title">{{ t('资源调度与审批中心') }}</h2>
           <div class="tools-row"><label>{{ t('工单状态') }} <select :aria-label="t('工单状态')" v-model="statusFilter" class="flat-input" :disabled="busy" @change="changeStatusFilter"><option value="">{{ t('全部') }}</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label><label>{{ t('租期') }} <select :aria-label="t('租期')" v-model="adminRentFilter" class="flat-input" :disabled="busy" @change="changeRentFilter"><option value="">{{ t('全部租期') }}</option><option value="due_soon">{{ t('30 天内到期') }}</option><option value="expired">{{ t('已到期未结单') }}</option></select></label><button v-if="hasAdminOrderFilters" type="button" class="cancel-btn" :disabled="busy" @click="resetAdminOrderFilters">{{ t('清空筛选') }}</button></div>
           <p v-if="adminRentFilter" class="form-hint">{{ t('按到期时间从早到晚排列。') }}</p>
+          <p v-else-if="statusFilter === 'Pending'" class="form-hint pending-queue-hint">{{ t('最早申请优先；等待时长以本次读取为准。') }}</p>
           <OrderLookup :value="adminOrderID" :busy="busy" @search="id => { adminOrderID = id; loadAdminData() }" />
           <details class="disclosure order-date-tools">
             <summary>{{ t('日期与导出') }}</summary>
@@ -329,7 +330,7 @@
                   <td role="cell" :data-label="t('申请方')"><div class="user-name">{{ app.customer_name }}</div><div class="user-contact">{{ app.contact }}</div></td>
                   <td role="cell" :data-label="t('需求机型')" class="bold-text">{{ app.server_name || t('已下架节点') }}<div class="user-contact"><OrderNumber :id="app.id" /></div></td>
                   <td role="cell" :data-label="t('周期')">{{ monthsText(app.duration_months) }}<br>¥{{ app.quoted_total }}<details><summary>{{ t('申请用途') }}</summary>{{ app.usage_desc }}</details></td>
-                  <td role="cell" :data-label="t('当前状态')"><span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span><div v-if="app.expires_at" class="lease-line">{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></div></td>
+                  <td role="cell" :data-label="t('当前状态')"><span :class="['status-badge', app.status.toLowerCase()]">{{ labels[app.status] }}</span><div v-if="app.status === 'Pending'" class="order-timing"><small>{{ t('申请时间（北京时间）') }}</small><time>{{ applicationTime(app.created_at, language) }}</time><span class="waiting-time">{{ t('已等待：') }}{{ waitingTime(app.waiting_seconds, t) }}</span></div><div v-if="app.expires_at" class="lease-line">{{ formatExpiry(app.expires_at) }} <span :class="['lease-tag', app.lease_state]">{{ leaseLabels[app.lease_state] }}</span></div></td>
                   <td role="cell" :data-label="t('操作调度')" class="action-cell">
                     <div v-if="app.status === 'Pending'" class="action-buttons">
                       <button class="btn-pass" :disabled="busy" @click="error = ''; handoverOrder = app">{{ t('准备交付') }}</button>
@@ -542,6 +543,7 @@
 <script setup>
 import { recentBeijingDates } from './beijingDates.mjs'
 import { t, monthsText, language, setLanguage, serviceMessage } from './i18n.js'
+import { applicationTime, waitingTime } from './orderTiming.mjs'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import OrderTimeline from './OrderTimeline.vue'
 import OrderQuote from './OrderQuote.vue'

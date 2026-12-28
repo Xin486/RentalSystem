@@ -79,15 +79,28 @@ func orderFilters(r *http.Request, user int64, t time.Time) (string, []any) {
 	return strings.Join(conds, " AND "), args
 }
 
-// The rental queue is a deadline queue, not a creation queue.
-// Use the same effective end time as the filter, with a stable ID tie-breaker.
-func orderSequence(r *http.Request) string {
+// Deadline queues keep effective expiry priority. Only the admin pending
+// queue is FIFO by recorded application time; other views retain ID order.
+func orderSequence(r *http.Request, admin bool) string {
 	switch r.URL.Query().Get("rental_window") {
 	case "due_soon", "expired":
 		return effective + " ASC, a.id DESC"
 	default:
+		if admin && r.URL.Query().Get("status") == "Pending" {
+			return "a.created_at ASC, a.id ASC"
+		}
 		return "a.id DESC"
 	}
+}
+
+// Waiting time is measured once per read using the API clock, not the
+// operator's local clock. Unparseable or future times are unknown, not zero.
+func pendingWaitSeconds(created string, t time.Time) any {
+	start, err := time.Parse(time.RFC3339Nano, created)
+	if err != nil || start.After(t) {
+		return nil
+	}
+	return int64(t.Sub(start) / time.Second)
 }
 
 func (a *api) listOrders(r *http.Request, user int64) []Bag {
@@ -101,11 +114,14 @@ func (a *api) listOrders(r *http.Request, user int64) []Bag {
   (SELECT count(*) FROM renewals r WHERE r.application_id=a.id) AS renewal_count,
   CASE WHEN a.status='Approved' AND s.active=1 THEN s.price_cents END AS renewal_price_cents,
   `+hardwareColumns+`
-  FROM applications a JOIN servers s ON s.id=a.server_id LEFT JOIN application_specs h ON h.application_id=a.id WHERE `+where+" ORDER BY "+orderSequence(r)+" LIMIT ? OFFSET ?", args...)
+  FROM applications a JOIN servers s ON s.id=a.server_id LEFT JOIN application_specs h ON h.application_id=a.id WHERE `+where+" ORDER BY "+orderSequence(r, user == 0)+" LIMIT ? OFFSET ?", args...)
 	for _, v := range rows {
 		exposeHardware(v)
 		v["quoted_total"] = money(integer(v["price_cents"]) * integer(v["duration_months"]))
 		v["lease_state"] = nil
+		if user == 0 && v["status"] == "Pending" {
+			v["waiting_seconds"] = pendingWaitSeconds(str(v["created_at"]), t)
+		}
 		if v["status"] == "Approved" {
 			if ends := str(v["expires_at"]); ends != "" {
 				state := "active"
