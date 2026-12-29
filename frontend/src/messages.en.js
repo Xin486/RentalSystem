@@ -14,6 +14,9 @@ export default {
   "暂无法读取运营数据": "Operations data unavailable",
   "无法确认当前统计，数字不显示为零。请刷新重试；工单操作仍可独立使用。": "Current figures cannot be verified and are not shown as zero. Refresh to retry; order management is separate.",
 
+  "按原工单实际到期日优先，未知日期排最后；等待时长以本次读取为准。": "Earliest current expiry first; unknown dates last. Waiting time is measured at the last refresh.",
+  "到期未知": "Unknown expiry",
+  "实际到期（北京时间）": "Current expiry (Beijing time)",
   "最早申请优先；等待时长以本次读取为准。": "Oldest applications first. Waiting time is measured at the last refresh.",
   "申请时间（北京时间）": "Applied (Beijing time)",
   "已等待：": "Waiting: ",

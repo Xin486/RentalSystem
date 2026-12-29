@@ -1,6 +1,9 @@
 package rental
 
-import "net/http"
+import (
+	"net/http"
+	"time"
+)
 
 type renewalInput struct {
 	Months int64  `json:"months"`
@@ -20,8 +23,31 @@ func currentExpiry(q sessionDB, n int64) string {
 	return str(q.one("SELECT "+effective+" AS expiry FROM applications a WHERE a.id=?", n)["expiry"])
 }
 
-const adminRenewalSelect = `SELECT r.*,a.server_name,a.customer_name,` + effective + ` AS current_expires_at,u.username AS decided_by_username
+// Use the original order's real current expiry, including prior approved
+// extensions. Do not substitute the price-locked request's base expiry.
+const renewalQueueExpiry = "renewal_queue_stamp(COALESCE(" + expirySQL + ",lease_expiry(COALESCE(renewal_queue_stamp(a.decided_at),''),a.duration_months)))"
+const adminRenewalSelect = `SELECT r.*,a.server_name,a.customer_name,CASE WHEN r.status='Pending' AND a.status<>'Approved' THEN NULL ELSE ` + renewalQueueExpiry + ` END AS current_expires_at,u.username AS decided_by_username
   FROM renewals r JOIN applications a ON a.id=r.application_id LEFT JOIN users u ON u.id=r.decided_by`
+
+func adminRenewalTiming(rows []Bag, t time.Time) []Bag {
+	for _, row := range rows {
+		if row["status"] != "Pending" {
+			continue
+		}
+		row["waiting_seconds"] = pendingWaitSeconds(str(row["requested_at"]), t)
+		row["current_lease_state"] = nil
+		if expiry, err := time.Parse(stamp, str(row["current_expires_at"])); err == nil {
+			state := "active"
+			if !expiry.After(t) {
+				state = "expired"
+			} else if !expiry.After(t.Add(30 * 24 * time.Hour)) {
+				state = "due_soon"
+			}
+			row["current_lease_state"] = state
+		}
+	}
+	return rows
+}
 
 func (a *api) renewalRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/me/applications/{id}/renewals", func(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +111,12 @@ func (a *api) renewalRoutes(m *http.ServeMux) {
 		}
 		choice(s, "Pending", "Approved", "Rejected", "Cancelled")
 		q := a.s.Read(r.Context())
-		ok(w, renewalRows(q, adminRenewalSelect+" WHERE r.status=? ORDER BY r.id DESC LIMIT ? OFFSET ?", s, limit(r, "limit", 25, 1, 100), limit(r, "offset", 0, 0, 1000000)))
+		sequence := "id DESC"
+		if s == "Pending" {
+			sequence = "current_expires_at ASC NULLS LAST, renewal_queue_stamp(requested_at) ASC NULLS LAST, id ASC"
+		}
+		rows := renewalRows(q, "SELECT * FROM ("+adminRenewalSelect+" WHERE r.status=?) AS queue ORDER BY "+sequence+" LIMIT ? OFFSET ?", s, limit(r, "limit", 25, 1, 100), limit(r, "offset", 0, 0, 1000000))
+		ok(w, adminRenewalTiming(rows, a.clock()))
 	})
 	m.HandleFunc("GET /api/admin/renewals/{id}", func(w http.ResponseWriter, r *http.Request) {
 		a.admin(r)
@@ -93,7 +124,7 @@ func (a *api) renewalRoutes(m *http.ServeMux) {
 		if len(rows) == 0 {
 			fail(404, "续租申请不存在")
 		}
-		ok(w, rows[0])
+		ok(w, adminRenewalTiming(rows, a.clock())[0])
 	})
 	m.HandleFunc("PUT /api/admin/renewals/{id}", func(w http.ResponseWriter, r *http.Request) {
 		u := a.admin(r)

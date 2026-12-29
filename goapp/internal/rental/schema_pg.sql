@@ -75,6 +75,13 @@ LANGUAGE SQL IMMUTABLE STRICT RETURN
 CASE WHEN s ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00$'
 THEN to_char(s::timestamp + make_interval(months => n), 'YYYY-MM-DD"T"HH24:MI:SS') || '+00:00' ELSE NULL END;
 
+-- Queue dates use the same canonical UTC representation as the write API.
+-- A malformed imported timestamp must sort last, not masquerade as overdue.
+CREATE OR REPLACE FUNCTION renewal_queue_stamp(s TEXT) RETURNS TEXT
+LANGUAGE SQL STABLE STRICT RETURN
+CASE WHEN s ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\+00:00$'
+AND pg_input_is_valid(s,'timestamp with time zone') THEN s ELSE NULL END;
+
 -- Per-customer acknowledgements for projected notices; no new business events or backfill.
 CREATE TABLE IF NOT EXISTS notice_reads (
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -339,6 +339,8 @@ details .form-section { border: 0; }
 
 /* Compact submission/waiting context stays in the status cell on all widths. */
 .order-timing { display: grid; gap: 3px; margin-top: 7px; min-width: 0; font-size: .84rem; line-height: 1.45; color: var(--muted); }
+.renewal-current { margin-top: 0; }
+.renewal-current .lease-tag { justify-self: start; }
 .order-timing small { font-size: .78rem; }
 .order-timing time { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .waiting-time { color: var(--ink); font-size: .85rem; font-weight: 650; font-variant-numeric: tabular-nums; }

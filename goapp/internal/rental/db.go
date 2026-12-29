@@ -41,9 +41,21 @@ type sessionDB struct {
 
 func init() {
 	sql.Register("rental-sqlite", &sqlite3.SQLiteDriver{ConnectHook: func(c *sqlite3.SQLiteConn) error {
-		return c.RegisterFunc("lease_expiry", func(v string, n int64) any {
+		if err := c.RegisterFunc("lease_expiry", func(v string, n int64) any {
 			if t := leaseExpiry(v, n); t != "" {
 				return t
+			}
+			return nil
+		}, true); err != nil {
+			return err
+		}
+		return c.RegisterFunc("renewal_queue_stamp", func(raw any) any {
+			v, ok := raw.(string)
+			if !ok {
+				return nil
+			}
+			if t, err := time.Parse(stamp, v); err == nil && now(t) == v && t.Year() > 0 {
+				return v
 			}
 			return nil
 		}, true)

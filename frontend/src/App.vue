@@ -357,6 +357,7 @@
           <p>{{ t('批准只延长现有租期，同一台机器不会再扣一份库存。') }}</p>
           <div v-if="targetRenewalID" class="tools-row"><span>{{ t('续租申请 #{id}', { id: targetRenewalID }) }}</span><button class="cancel-btn" type="button" :disabled="busy" @click="switchAdminTab('renewals')">{{ t('返回续租列表') }}</button></div>
           <div v-else class="tools-row"><label>{{ t('续租状态') }} <select :aria-label="t('续租状态')" class="flat-input" v-model="renewalStatusFilter" :disabled="busy" @change="loadRenewalQueue()"><option value="Pending">{{ t('待审批') }}</option><option value="Approved">{{ t('已批准') }}</option><option value="Rejected">{{ t('已拒绝') }}</option><option value="Cancelled">{{ t('已撤回') }}</option></select></label></div>
+          <p v-if="!targetRenewalID && renewalStatusFilter === 'Pending'" class="form-hint pending-queue-hint">{{ t('按原工单实际到期日优先，未知日期排最后；等待时长以本次读取为准。') }}</p>
           <div class="table-container">
             <table class="data-table" role="table">
               <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{{ t('申请') }}</th><th role="columnheader" scope="col">{{ t('续租报价') }}</th><th role="columnheader" scope="col">{{ t('租期') }}</th><th role="columnheader" scope="col">{{ t('处理') }}</th></tr></thead>
@@ -364,7 +365,16 @@
                 <tr role="row" v-for="entry in renewalQueue" :key="entry.id">
                   <td role="cell" :data-label="t('申请')"><strong>{{ entry.server_name }}</strong><br>{{ entry.customer_name }} {{ t('· 原工单 #') }}{{ entry.application_id }}<p v-if="entry.note">{{ entry.note }}</p></td>
                   <td role="cell" :data-label="t('续租报价')">{{ entry.months }} {{ t('个月 · ¥') }}{{ entry.quoted_total }}<br><small>{{ t('申请时锁定 ¥') }}{{ money(entry.price_cents) }}{{ t('/月') }}</small></td>
-                  <td role="cell" :data-label="t('租期')">{{ t('申请时到期：') }}{{ formatExpiry(entry.base_expires_at) }}<br><span v-if="entry.new_expires_at">{{ t('新到期：') }}{{ formatExpiry(entry.new_expires_at) }}</span></td>
+                  <td role="cell" :data-label="t('租期')">
+                    <div v-if="entry.status === 'Pending'" class="order-timing renewal-current">
+                      <span :class="['lease-tag', entry.current_lease_state]">{{ leaseLabels[entry.current_lease_state] || t('到期未知') }}</span>
+                      <small>{{ t('实际到期（北京时间）') }}</small><time>{{ applicationTime(entry.current_expires_at, language) }}</time>
+                      <small>{{ t('申请时间（北京时间）') }}</small><time>{{ applicationTime(entry.requested_at, language) }}</time>
+                      <span class="waiting-time">{{ t('已等待：') }}{{ waitingTime(entry.waiting_seconds, t) }}</span>
+                    </div>
+                    <div class="lease-line"><small>{{ t('申请时到期：') }}{{ applicationTime(entry.base_expires_at, language) }}</small></div>
+                    <span v-if="entry.new_expires_at">{{ t('新到期：') }}{{ formatExpiry(entry.new_expires_at) }}</span>
+                  </td>
                   <td role="cell" :data-label="t('处理')"><div v-if="entry.status === 'Pending'" class="renew-actions">
                     <button class="btn-pass" :disabled="busy" @click="openRenewalDecision(entry, 'renew-approve')">{{ t('批准续租') }}</button>
                     <button class="btn-reject" :disabled="busy" @click="openRenewalDecision(entry, 'renew-reject')">{{ t('拒绝续租') }}</button>
