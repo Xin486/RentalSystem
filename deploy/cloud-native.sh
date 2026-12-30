@@ -25,12 +25,49 @@ if [[ ! -e "$root/legacy-copy-complete" ]]; then
   [[ -s "$RENTAL_LEGACY_SNAPSHOT" && -f "$RENTAL_LEGACY_SNAPSHOT" && -r "$RENTAL_LEGACY_SNAPSHOT" ]] ||
     { echo 'Legacy snapshot is missing or unreadable; nothing was initialized.' >&2; exit 1; }
 fi
-test -x "$pg/bin/postgres"
+# Refuse unsupported engines or mismatched physical data before creating
+# credentials, invoking initdb, or starting PostgreSQL. No automatic upgrade.
+export LD_LIBRARY_PATH="$pg/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+postgres_major() {
+  local tool="$1" version pattern='^([a-z_]+) \(PostgreSQL\) ([1-9][0-9]{0,2})(\.[0-9]+)*([[:space:]].*)?$'
+  [[ -x "$pg/bin/$tool" ]] &&
+    version=$(LC_ALL=C "$pg/bin/$tool" --version) &&
+    [[ "$version" =~ $pattern && "${BASH_REMATCH[1]}" == "$tool" ]] ||
+    { echo "Cannot verify PostgreSQL $tool version; refusing to start." >&2; return 1; }
+  printf '%s\n' "${BASH_REMATCH[2]}"
+}
+major=$(postgres_major postgres)
+if (( major < 16 )); then
+  echo "PostgreSQL 16 or newer is required (binary major $major); nothing was initialized or started." >&2
+  exit 1
+fi
+if [[ -e "$data/PG_VERSION" ]]; then
+  data_major=$(cat -- "$data/PG_VERSION")
+  if [[ ! "$data_major" =~ ^[1-9][0-9]{0,2}$ ]]; then
+    echo 'Invalid or unsupported PG_VERSION; verify the original data directory before starting.' >&2
+    exit 1
+  fi
+  if [[ "$major" != "$data_major" ]]; then
+    echo "PostgreSQL major version mismatch: data=$data_major binary=$major; use matching tools and a separately verified migration." >&2
+    exit 1
+  fi
+elif [[ -d "$data" ]]; then
+  if ! first_entry=$(find "$data" -mindepth 1 -maxdepth 1 -print -quit) || [[ -n "$first_entry" ]]; then
+    echo 'Existing PostgreSQL directory has no PG_VERSION or cannot be inspected; refusing to initialize.' >&2
+    exit 1
+  fi
+fi
+for tool in pg_ctl initdb; do
+  tool_major=$(postgres_major "$tool")
+  if [[ "$major" != "$tool_major" ]]; then
+    echo "PostgreSQL tool major version mismatch: postgres=$major $tool=$tool_major; refusing to start." >&2
+    exit 1
+  fi
+done
 test -x "$bin/api"
 test -x "$bin/reports"
 test -x "$bin/edge"
 test -s frontend/dist/index.html
-export LD_LIBRARY_PATH="$pg/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 pgport="${RENTAL_PG_PORT:-18765}"
 privateenv="$root/credentials.env"
 if [[ ! -f "$privateenv" ]]; then

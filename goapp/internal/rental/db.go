@@ -105,7 +105,22 @@ func Open(dsn, path string) (*Store, error) {
 	}
 	return &Store{db, pg}, nil
 }
+
+// The renewal queue uses pg_input_is_valid, introduced in PostgreSQL 16.
+const minPostgresVersion = 160000
+
 func (s *Store) Init(ctx context.Context, name, password string) (err error) {
+	if s.PG {
+		var version int
+		// Check before opening the schema transaction; an old server must not be
+		// partially initialized or acquire the application migration lock.
+		if err := s.DB.QueryRowContext(ctx, "SHOW server_version_num").Scan(&version); err != nil {
+			return fmt.Errorf("cannot verify PostgreSQL server version: %w", err)
+		}
+		if version < minPostgresVersion {
+			return fmt.Errorf("PostgreSQL 16 or newer is required (server_version_num=%d); schema unchanged", version)
+		}
+	}
 	defer func() {
 		if x := recover(); x != nil {
 			err = fmt.Errorf("initialize database: %v", x)

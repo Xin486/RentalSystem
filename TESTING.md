@@ -82,3 +82,17 @@ Chromium 与隔离 PostgreSQL 验证：管理端改目录月价后，客户与�
 
 - 单测验证筛选顺序、下架库存不计入可租量、缺失规格留空、逗号引号换行与公式注入防护，排除说明和用户数据。
 - Chromium 连接临时 PostgreSQL，筛选 H100 苏州后核验汇总、下载 CSV 只含匹配机型及已保存的价格、规格，空结果禁用下载；窄屏与英文按钮回归。
+
+### PostgreSQL 版本与原生启动保护（2026-12-30）
+
+- 真实 PostgreSQL 15.20：API 和 `Store.Init` 在 schema 初始化前明确拒绝不支持的版本；测试数据库中原有标记表和值不变，无业务表新增。迁移工具共用初始化检查。
+- 真实 PostgreSQL 16.16、18.7 与临时 SQLite：完整 Go 功能回归通过，包含续租队列的异常日期、跨页及角色隔离。18.7 另通过真实 Chromium 桌面和移动端回归、独立报表及 120 请求/12 并发小冒烟（零错误，非容量测试）；11 项前端单测和构建通过。
+- 原生启动保护实际验证：旧引擎、物理数据主版本不匹配、混用工具、无效/缺失 PG_VERSION 时拒绝启动且不生成凭据；匹配版本继续执行既有凭据检查。旧物理目录的 PG_VERSION 和 pg_control 校验和不变。独立冷备份及恢复演练通过。未升级、替换或测试真实业务数据。
+- 可重复运行版本保护验收（仅临时 PostgreSQL 数据目录，先构建 Go API 与前端）：
+
+```bash
+RENTAL_VERSION_TEST_OLD_PG=/path/to/postgres15 \
+RENTAL_VERSION_TEST_PG=/path/to/postgres18 \
+RENTAL_VERSION_TEST_API=/absolute/path/to/api \
+bash tests/postgres-version.sh
+```
