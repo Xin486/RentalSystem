@@ -1,5 +1,12 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "按续租申请号查找": "Find by renewal request ID",
+  "请输入有效的正整数编号": "Enter a valid positive integer ID",
+  "清除编号": "Clear ID",
+  "查询编号类型": "Lookup type",
+  "原工单号": "Original order ID",
+  "续租申请号": "Renewal request ID",
+  "编号查询显示全部状态。": "ID lookup includes all statuses.",
   "本地演示统计": "Local demo statistics",
   "当前为虚构演示数据，与实际报表服务及业务数据库隔离。": "These figures are fictional demo data, isolated from actual reporting and the business database.",
   "刷新运营看板": "Refresh dashboard",

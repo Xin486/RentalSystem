@@ -96,3 +96,7 @@ RENTAL_VERSION_TEST_PG=/path/to/postgres18 \
 RENTAL_VERSION_TEST_API=/absolute/path/to/api \
 bash tests/postgres-version.sh
 ```
+
+### 2026-12-31 续租编号查询
+
+SQLite 和真实 PostgreSQL 验证原工单跨状态多页、单续租精确匹配、非法/冲突参数、两位管理员与客户权限隔离，查询不修改续租和库存。Chromium 验证中英文切换、390px 查找、清除与输入校验。

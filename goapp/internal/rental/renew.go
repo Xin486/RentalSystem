@@ -2,6 +2,7 @@ package rental
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -47,6 +48,32 @@ func adminRenewalTiming(rows []Bag, t time.Time) []Bag {
 		}
 	}
 	return rows
+}
+
+// Exact admin lookup is deliberately separate from the status queue. An
+// original order can have several historical renewals, across all statuses.
+func renewalLookup(r *http.Request) (string, int64) {
+	q := r.URL.Query()
+	var column string
+	var value int64
+	for _, field := range []struct{ key, column string }{{"application_id", "application_id"}, {"renewal_id", "id"}} {
+		values, present := q[field.key]
+		if !present {
+			continue
+		}
+		if column != "" || len(values) != 1 || values[0] == "" {
+			fail(422, "请选择一种有效的续租查询编号")
+		}
+		n, err := strconv.ParseInt(values[0], 10, 64)
+		if err != nil || n < 1 || strconv.FormatInt(n, 10) != values[0] {
+			fail(422, "请输入有效的正整数编号")
+		}
+		column, value = field.column, n
+	}
+	if column != "" && q.Has("status") {
+		fail(422, "编号查询跨全部状态，请勿同时指定状态")
+	}
+	return column, value
 }
 
 func (a *api) renewalRoutes(m *http.ServeMux) {
@@ -105,12 +132,19 @@ func (a *api) renewalRoutes(m *http.ServeMux) {
 	})
 	m.HandleFunc("GET /api/admin/renewals", func(w http.ResponseWriter, r *http.Request) {
 		a.admin(r)
+		column, number := renewalLookup(r)
+		q := a.s.Read(r.Context())
+		if column != "" {
+			// column is selected from the fixed allowlist above, never user SQL.
+			rows := renewalRows(q, "SELECT * FROM ("+adminRenewalSelect+" WHERE r."+column+"=?) AS lookup ORDER BY id DESC LIMIT ? OFFSET ?", number, limit(r, "limit", 25, 1, 100), limit(r, "offset", 0, 0, 1000000))
+			ok(w, adminRenewalTiming(rows, a.clock()))
+			return
+		}
 		s := r.URL.Query().Get("status")
 		if s == "" {
 			s = "Pending"
 		}
 		choice(s, "Pending", "Approved", "Rejected", "Cancelled")
-		q := a.s.Read(r.Context())
 		sequence := "id DESC"
 		if s == "Pending" {
 			sequence = "current_expires_at ASC NULLS LAST, renewal_queue_stamp(requested_at) ASC NULLS LAST, id ASC"

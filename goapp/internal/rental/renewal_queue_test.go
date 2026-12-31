@@ -77,6 +77,12 @@ func checkRenewalQueue(t *testing.T, s *Store, c requester, admin string) {
 			}
 		})
 	})
+	// One original order has more than a page of historical requests.
+	s.Write(context.Background(), func(q sessionDB) {
+		for i := 0; i < 28; i++ {
+			q.exec("INSERT INTO renewals(application_id,months,price_cents,base_expires_at,requested_at,status) VALUES(?,1,1000,?,?,'Cancelled')", seeds[2].app, now(ref), now(ref))
+		}
+	})
 	second := login(t, c, "renewal-priority-admin")
 	// Stable pending priority across pages, known dates first, then request
 	// time and renewal ID. Historical and customer ordering remain unchanged.
@@ -173,7 +179,7 @@ func checkRenewalQueue(t *testing.T, s *Store, c requester, admin string) {
 		check(t, c.call("GET", path, token, nil), status)
 		check(t, c.call("GET", fmt.Sprintf("/api/admin/renewals/%d", seeds[0].id), token, nil), status)
 	}
-	rows := array(t, c.call("GET", fmt.Sprintf("/api/me/applications/%d/renewals", seeds[2].app), owner, nil))
+	rows := array(t, c.call("GET", fmt.Sprintf("/api/me/applications/%d/renewals?offset=28", seeds[2].app), owner, nil))
 	if len(rows) != 2 || rows[0]["id"] != float64(seeds[2].id) || rows[1]["id"] != float64(seeds[2].history) {
 		t.Fatal("customer history sequence", rows)
 	}
@@ -183,6 +189,44 @@ func checkRenewalQueue(t *testing.T, s *Store, c requester, admin string) {
 		}
 	}
 	check(t, c.call("GET", fmt.Sprintf("/api/me/applications/%d/renewals", seeds[2].app), other, nil), 404)
+	// Exact lookup includes all statuses, with stable pagination and no writes.
+	for _, token := range []string{admin, second} {
+		path := fmt.Sprintf("/api/admin/renewals?application_id=%d", seeds[2].app)
+		first := array(t, c.call("GET", path+"&limit=25", token, nil))
+		next := array(t, c.call("GET", path+"&limit=25&offset=25", token, nil))
+		if len(first) != 25 || len(next) != 5 {
+			t.Fatal("lookup pagination", len(first), len(next))
+		}
+		seen := map[any]bool{}
+		for _, row := range append(first, next...) {
+			if row["application_id"] != float64(seeds[2].app) || seen[row["id"]] {
+				t.Fatal("wrong or duplicate lookup", row)
+			}
+			seen[row["id"]] = true
+		}
+		if !seen[float64(seeds[2].id)] || !seen[float64(seeds[2].history)] {
+			t.Fatal("cross-status results missing")
+		}
+		one := array(t, c.call("GET", fmt.Sprintf("/api/admin/renewals?renewal_id=%d", seeds[2].id), token, nil))
+		if len(one) != 1 || one[0]["id"] != float64(seeds[2].id) {
+			t.Fatal("renewal lookup", one)
+		}
+		empty := array(t, c.call("GET", "/api/admin/renewals?renewal_id=9223372036854775807", token, nil))
+		if len(empty) != 0 {
+			t.Fatal("unexpected match")
+		}
+		for _, query := range []string{"application_id=0", "renewal_id=-1", "renewal_id=abc", "renewal_id=9223372036854775808", "renewal_id=1&renewal_id=2", "application_id=1&renewal_id=2", "renewal_id=1&status=Pending", "application_id="} {
+			check(t, c.call("GET", "/api/admin/renewals?"+query, token, nil), 422)
+		}
+	}
+	for _, token := range []string{"", owner, other} {
+		status := 403
+		if token == "" {
+			status = 401
+		}
+		check(t, c.call("GET", fmt.Sprintf("/api/admin/renewals?application_id=%d", seeds[2].app), token, nil), status)
+		check(t, c.call("GET", fmt.Sprintf("/api/admin/renewals?renewal_id=%d", seeds[2].id), token, nil), status)
+	}
 	var prior int64 = 1 << 62
 	for _, r := range array(t, c.call("GET", "/api/admin/renewals?status=Approved&limit=100", admin, nil)) {
 		if id := int64(r["id"].(float64)); id >= prior {
