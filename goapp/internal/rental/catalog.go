@@ -83,9 +83,16 @@ func catalog(q sessionDB, all bool) []Bag {
 	if !all {
 		where = " WHERE s.active=1"
 	}
+	extra := ""
+	if all {
+		// Pending applications are demand, not reservations. Only administrators
+		// see this aggregate; no customer or order details are exposed.
+		extra = `,(SELECT count(*) FROM applications a WHERE a.server_id=s.id AND a.status='Approved') AS occupied,
+		 (SELECT count(*) FROM applications a WHERE a.server_id=s.id AND a.status='Pending') AS pending_requests`
+	}
 	rows := q.all(`SELECT s.*,coalesce(p.region,'') AS region,coalesce(p.storage,'') AS storage,p.gpu_count,p.vram_gb,
  coalesce(p.description,'') AS description,s.stock-(SELECT count(*) FROM applications a
- WHERE a.server_id=s.id AND a.status='Approved') AS available FROM servers s
+ WHERE a.server_id=s.id AND a.status='Approved') AS available` + extra + ` FROM servers s
  LEFT JOIN server_profiles p ON p.server_id=s.id` + where + " ORDER BY s.id DESC")
 	for _, row := range rows {
 		row["price_monthly"] = money(integer(row["price_cents"]))

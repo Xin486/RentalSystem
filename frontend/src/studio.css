@@ -344,3 +344,4 @@ details .form-section { border: 0; }
 .order-timing small { font-size: .78rem; }
 .order-timing time { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .waiting-time { color: var(--ink); font-size: .85rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.inventory-breakdown { display:block; margin-top:4px; color:var(--muted); font-size:.75rem; line-height:1.4; }

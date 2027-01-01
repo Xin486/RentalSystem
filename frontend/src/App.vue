@@ -402,6 +402,7 @@
 
         <div v-if="adminTab === 'products'" class="add-product-tab">
           <div class="flex-header"><h2 class="page-title">{{ t('算力节点库管理') }}</h2><button class="submit-btn" @click="openServerModal(null)">{{ t('+ 发布新节点') }}</button></div>
+          <p class="form-hint">{{ t('待审批申请不占用库存，已交付工单结单后才释放。') }}</p>
           <div class="tools-row inventory-toolbar">
             <label>{{ t('搜索机型或配置') }} <input class="flat-input" v-model="inventorySearch" type="search" :placeholder="t('如 A100、南京、EPYC')"></label>
             <label>{{ t('展示与库存') }} <select class="flat-input" v-model="inventoryState" :aria-label="t('展示与库存')"><option value="">{{ t('全部机型') }}</option><option value="available">{{ t('上架 · 有库存') }}</option><option value="waiting">{{ t('上架 · 仅候补') }}</option><option value="hidden">{{ t('已下架') }}</option></select></label>
@@ -416,7 +417,9 @@
                 <tr role="row" v-for="server in visibleInventory" :key="server.id">
                   <td role="cell" :data-label="t('商品名称')"><strong>{{ server.name }}</strong><br><small class="inventory-region">{{ server.region || t('待确认') }}</small></td>
                   <td role="cell" :data-label="t('核心配置 (CPU/GPU)')"><div class="inventory-cpu">{{ server.cpu }}</div><div class="inventory-gpu" v-if="server.gpu">{{ server.gpu }}</div></td>
-                  <td role="cell" :data-label="t('价格')" class="inventory-price">¥ {{ server.price_monthly }}{{ t('/月') }}<br><span v-if="server.active">{{ t('可交付') }} {{ server.available }} / {{ server.stock }} {{ t('台') }}</span><span v-else class="status-badge">{{ t('已下架') }}</span></td>
+                  <td role="cell" :data-label="t('价格')" class="inventory-price">¥ {{ server.price_monthly }}{{ t('/月') }}<br><span v-if="server.active">{{ t('可交付') }} {{ server.available }} / {{ server.stock }} {{ t('台') }}</span><span v-else class="status-badge">{{ t('已下架') }}</span>
+                    <small v-if="Number.isInteger(server.occupied) && Number.isInteger(server.pending_requests)" class="inventory-breakdown">{{ t('已占用') }} {{ server.occupied }} · {{ t('待审批申请') }} {{ server.pending_requests }}</small>
+                  </td>
                   <td role="cell" :data-label="t('操作')"><button class="btn-edit" @click="openServerModal(server)">{{ t('编辑') }}</button><button class="btn-edit" @click="toggleServer(server)">{{ server.active ? t('下架') : t('上架') }}</button></td>
                 </tr>
               </tbody>
