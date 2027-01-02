@@ -162,18 +162,24 @@ func (a *api) orderRoutes(m *http.ServeMux) {
 		}
 		customer, contact, usage := text(d.Customer, 1, 100), text(d.Contact, 1, 100), text(d.Usage, 1, 2000)
 		var n any
+		var existing int64
 		a.s.Write(r.Context(), func(q sessionDB) {
 			server := q.lock("SELECT id,name,price_cents,active FROM servers WHERE id=?", d.Server)
 			if server == nil || integer(server["active"]) != 1 {
 				fail(404, "节点不存在或已下架")
 			}
-			if q.one("SELECT id FROM applications WHERE server_id=? AND user_id=? AND status='Pending'", d.Server, user.ID) != nil {
-				fail(409, "此机型已有一条待审批申请")
+			if pending := q.one("SELECT id FROM applications WHERE server_id=? AND user_id=? AND status='Pending'", d.Server, user.ID); pending != nil {
+				existing = integer(pending["id"])
+				return
 			}
 			n = q.one(`INSERT INTO applications(server_id,user_id,server_name,price_cents,customer_name,contact,usage_desc,duration_months,created_at)
    VALUES(?,?,?,?,?,?,?,?,?) RETURNING id`, d.Server, user.ID, server["name"], server["price_cents"], customer, contact, usage, d.Months, now(a.clock()))["id"]
 			snapshotHardware(q, n, d.Server)
 		})
+		if existing != 0 {
+			write(w, 409, Bag{"detail": "此机型已有一条待审批申请", "existing_order_id": existing})
+			return
+		}
 		write(w, 201, Bag{"id": n, "message": "申请已提交"})
 	})
 	m.HandleFunc("GET /api/me/applications", func(w http.ResponseWriter, r *http.Request) { u := a.user(r); ok(w, a.listOrders(r, u.ID)) })

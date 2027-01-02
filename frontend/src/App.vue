@@ -239,6 +239,7 @@
         <div class="modal-content  apply-dialog" role="dialog" aria-modal="true" aria-labelledby="apply-title" @keydown.esc="showModal = false; error = ''">
           <header class="apply-heading"><p class="market-eyebrow">{{ t('REQUEST / 租赁申请') }}</p><h3 class="modal-title" id="apply-title">{{ t('节点资源申请') }}</h3></header>
           <p v-if="error" class="message-error" role="alert">{{ error }}</p>
+          <button v-if="existingOrderID" type="button" class="cancel-btn" :disabled="busy" @click="openExistingApplication">{{ t('查看已有申请') }} #{{ existingOrderID }}</button>
           <form class="apply-studio" novalidate @submit.prevent="submitApply">
             <div class="apply-layout">
               <div class="apply-fields">
@@ -593,6 +594,7 @@ const resetInventoryFilters = () => { inventorySearch.value = ''; inventoryState
 const myApplications = ref([])
 const customerRecordsHeading = ref(null)
 const showModal = ref(false)
+const existingOrderID = ref(null)
 const selectedServer = ref(null)
 const blankApply = () => ({ customer_name: '', contact: '', usage_desc: '', duration_months: 1 })
 const form = ref(blankApply())
@@ -789,7 +791,7 @@ const api = async (path, { method = 'GET', body, withHeaders = false } = {}) => 
   if (!response.ok) {
     if (response.status === 401 && token) clearSession()
     const detail = serviceMessage(data.detail, response.status === 422 ? '请检查输入格式、长度和数值范围。' : '请求未成功，请稍后重试。')
-    throw Object.assign(new Error(detail), { status: response.status })
+    throw Object.assign(new Error(detail), { status: response.status, existingOrderID: data.existing_order_id })
   }
   return withHeaders ? { data, headers: response.headers } : data
 }
@@ -934,9 +936,23 @@ const logout = () => run(async () => {
   try { await api('/logout', { method: 'POST' }) }
   finally { clearSession() }
 })
-const openApplyModal = (server) => { selectedServer.value = server; form.value = blankApply(); showModal.value = true }
+const openApplyModal = (server) => { existingOrderID.value = null; error.value = ''; selectedServer.value = server; form.value = blankApply(); showModal.value = true }
+const openExistingApplication = () => run(async () => {
+  const id = existingOrderID.value
+  if (!id) return
+  showModal.value = false; existingOrderID.value = null
+  clientTab.value = 'my_apps'; myStatusFilter.value = ''; myRentFilter.value = ''; myOrderID.value = String(id)
+  myApplications.value = []; myPage.value = 0; myHasMore.value = false
+  await nextTick(); customerRecordsHeading.value?.focus(); await fetchMyData()
+})
 const submitApply = () => run(async () => {
-  await api('/applications', { method: 'POST', body: { server_id: selectedServer.value.id, ...form.value } })
+  existingOrderID.value = null
+  try {
+    await api('/applications', { method: 'POST', body: { server_id: selectedServer.value.id, ...form.value } })
+  } catch (e) {
+    if (e.status === 409 && Number.isSafeInteger(e.existingOrderID) && e.existingOrderID > 0) existingOrderID.value = e.existingOrderID
+    throw e
+  }
   showModal.value = false
   clientTab.value = 'my_apps'
   myRentFilter.value = ''; myStatusFilter.value = ''; myOrderID.value = ''

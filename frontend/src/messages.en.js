@@ -1,5 +1,6 @@
 // Built-in interface copy. Customer and catalog content are never translated.
 export default {
+  "查看已有申请": "View existing request",
   "已占用": "Occupied",
   "待审批申请": "Pending requests",
   "待审批申请不占用库存，已交付工单结单后才释放。": "Pending requests do not reserve stock. Delivered nodes are released only when the order is completed.",
